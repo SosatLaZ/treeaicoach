@@ -1,25 +1,25 @@
 {
- "version": "5.1.0",
+ "version": "5.2.0",
  "exe": "TreeAICoach-app.exe",
- "sha256": "18703c48ca5b8efdc4546a9989dfda11c50f924fd1cf4f7fea67c8f671a101a9",
+ "sha256": "cdb52c91ca874ced566fb522c4c53bcb71e06ab2e630514c1388708cae791549",
  "chunks": [
   {
-   "name": "5.1.0/part-01.zip",
-   "size": 88092093,
-   "sha256": "b4298374f5054b074677f117239769ede7b44cdbc7b00105463c2aedd676db56",
+   "name": "5.2.0/part-01.zip",
+   "size": 88092337,
+   "sha256": "f8b24884cb5740bea63acbf4add24fcfb1b6d41fdbc31d81dde6eb6cbec83b02",
    "files": 127
   },
   {
-   "name": "5.1.0/part-02.zip",
-   "size": 14419039,
-   "sha256": "e336cd23c9562830bc994946859bf752d4306318b77e38b863ec20c1b93af26f",
-   "files": 692
+   "name": "5.2.0/part-02.zip",
+   "size": 14468404,
+   "sha256": "b1fba3a09e07a7c49b7ee4968a784406288d299572ea6b9239b044cd119679bb",
+   "files": 694
   }
  ],
- "total_size": 102511132,
+ "total_size": 102560741,
  "launcher": {
   "sha256": "6ac295d3cbd0193bcb7d558c83ae392e7680dc9428c729c44c4394ab7e9ae7aa",
   "size": 7532334
  },
- "notes": "5.1.0 : trajet qui dit vrai, sacs qui pr\u00e9disent, HV annuler/r\u00e9guler/artisanat, graphisme calme, macros et m\u00e9nage"
+ "notes": "## 5.2.0 \u00b7 14 novembre 2026\n\nMesures faites en simulation ; \u00e0 v\u00e9rifier dans ton jeu (sondes ajout\u00e9es au rapport d'erreurs).\n\n- **Chasseur** : voyant de port\u00e9e en combat (\u00ab \u00c0 port\u00e9e de tir \u00bb, \u00ab ZONE MORTE : recule de 3 pas \u00bb, \u00ab Au contact \u00bb),\n  familier hors de port\u00e9e de Gu\u00e9rison du familier. B\u00eates \u00e0 apprivoiser avec la technique qu'elles enseignent\n  (\u00ab v\u00e9rifi\u00e9 \u00bb apr\u00e8s Connaissance des b\u00eates), plan d'\u00e9curie pas \u00e0 pas, fuyards (\u00ab Trait de choc vers 25 % \u00bb),\n  pistage conseill\u00e9, buff qui finit avant le pull.\n- **Rares** : \u00ab Rare rep\u00e9r\u00e9 : X (clic : y aller) \u00bb, m\u00e9moire par zone (vivant / PV / tap\u00e9, d\u00e9lai de retour observ\u00e9),\n  partag\u00e9e avec tes amis TreeAI du groupe, macro \u00ab TAI Rares Zone \u00bb (un essai par appui).\n- **Monstres de qu\u00eate d\u00e9j\u00e0 tap\u00e9s** : ic\u00f4ne assombrie. **Mort** : \u00ab Si tu meurs ici : cimeti\u00e8re \u00e0 \u2026 \u00bb avant un \u00e9lite,\n  puis distance et temps de fant\u00f4me apr\u00e8s la mort. Rayon d'aggro estim\u00e9 (option, \u00e9teint par d\u00e9faut).\n- **HV et marchands \u00e0 la demande dans le profil s\u00fbr** : bureau d'achat-revente, affaires marchand \u2192 HV (\u00e2ge du prix\n  dit au-del\u00e0 de 12 h, compt\u00e9 seulement si l'objet se vend sur plusieurs jours), liste Auctionator, \u00e9cart HV de\n  faction / neutre. R\u00e9veill\u00e9s \u00e0 l'ouverture de l'HV, d'un marchand ou du courrier ; rien le reste du temps.\n- **XP par monstre et taux de drop** dans l'infobulle, coins de farm. **Groupes cherch\u00e9s** pour tes donjons pr\u00e9vus,\n  **zones chaudes JcJ** quand tu es marqu\u00e9 JcJ.\n- Corrig\u00e9 : deux fonctions absentes de Forever (source du butin, infos d'objet) faisaient taire des stats."
 }

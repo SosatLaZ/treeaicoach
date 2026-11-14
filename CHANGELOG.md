@@ -3,6 +3,25 @@
 Les versions les plus récentes en premier. Les chiffres de détection viennent du banc de test
 (`tools/det_gym.py`), mesurés avec les mêmes bibliothèques que l'exe (numpy 1.26 / OpenCV 4.10).
 
+## 5.2.0 · 14 novembre 2026
+
+Mesures faites en simulation ; à vérifier dans ton jeu (sondes ajoutées au rapport d'erreurs).
+
+- **Chasseur** : voyant de portée en combat (« À portée de tir », « ZONE MORTE : recule de 3 pas », « Au contact »),
+  familier hors de portée de Guérison du familier. Bêtes à apprivoiser avec la technique qu'elles enseignent
+  (« vérifié » après Connaissance des bêtes), plan d'écurie pas à pas, fuyards (« Trait de choc vers 25 % »),
+  pistage conseillé, buff qui finit avant le pull.
+- **Rares** : « Rare repéré : X (clic : y aller) », mémoire par zone (vivant / PV / tapé, délai de retour observé),
+  partagée avec tes amis TreeAI du groupe, macro « TAI Rares Zone » (un essai par appui).
+- **Monstres de quête déjà tapés** : icône assombrie. **Mort** : « Si tu meurs ici : cimetière à … » avant un élite,
+  puis distance et temps de fantôme après la mort. Rayon d'aggro estimé (option, éteint par défaut).
+- **HV et marchands à la demande dans le profil sûr** : bureau d'achat-revente, affaires marchand → HV (âge du prix
+  dit au-delà de 12 h, compté seulement si l'objet se vend sur plusieurs jours), liste Auctionator, écart HV de
+  faction / neutre. Réveillés à l'ouverture de l'HV, d'un marchand ou du courrier ; rien le reste du temps.
+- **XP par monstre et taux de drop** dans l'infobulle, coins de farm. **Groupes cherchés** pour tes donjons prévus,
+  **zones chaudes JcJ** quand tu es marqué JcJ.
+- Corrigé : deux fonctions absentes de Forever (source du butin, infos d'objet) faisaient taire des stats.
+
 ## 5.1.0 · 13 novembre 2026
 
 Mesures faites en simulation ; ton rapport d'erreurs donnera désormais les vrais temps mesurés chez toi.
