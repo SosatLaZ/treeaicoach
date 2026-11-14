@@ -67,6 +67,7 @@ Modules\Glow.lua
 Modules\Highlight.lua
 Modules\PvP.lua
 Modules\PvPMark.lua
+Modules\PvPZones.lua
 Modules\Dungeon.lua
 Modules\DungeonPrep.lua
 Modules\MinimapGeo.lua
@@ -80,6 +81,7 @@ Modules\Talents.lua
 Modules\Session.lua
 Modules\Errands.lua
 Modules\Edge2.lua
+Modules\Annonces.lua
 Modules\Bugs.lua
 Modules\Finder.lua
 Modules\QuickTravel.lua

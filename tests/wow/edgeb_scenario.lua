@@ -324,5 +324,176 @@ return function(M, ctx)
     M.RemoveFromBags(CLOTH, 12)
   end
 
+  -- ================================================================ B9 : quelqu'un cherche du monde pour ton donjon
+  if want("lfg") then
+    local N = T.Annonces
+    check(N and N.Match and N.OnChannel, "module Annonces")
+    local Q = T.modules.Quests
+    local oldList = Q.lastList
+    M.player.level = 30
+    Q.lastList = {}
+    N.UpdateListen()
+    check(not N.Listening(), "ni donjon prévu ni quête élite : les canaux ne sont pas écoutés")
+    Q.lastList = { { id = 501, title = "Le chef des Tranchebauges", elite = true, obj = {} } }
+    N.UpdateListen()
+    check(N.Listening(), "quête élite au journal : canaux écoutés")
+    local before = 0
+    for _ in pairs(TreeAIDB) do before = before + 1 end
+    local told
+    stub("ChatFrameUtil", { SendTell = function(who) told = who end })
+    local noise = { "WTS sac 10 places pas cher", "quelqu'un pour un duel ?", "LFM strat UD 2 dps", "vends cuir", "lol",
+      "cherche guilde chill", "tank cherche groupe pour farmer", "WTB minerai de fer" }
+    for i = 1, 49 do
+      M.FireEvent("CHAT_MSG_CHANNEL", noise[(i % #noise) + 1], "Bavard" .. i .. "-Royaume", "", "4. Commerce", "", "", 0, 4, "Commerce", 0, i, "Player-1-" .. i)
+      M.Advance(0.25)
+    end
+    check(#N.recent == 0, "49 messages sans rapport (dont Stratholme hors niveau) : rien : " .. #N.recent)
+    M.FireEvent("CHAT_MSG_CHANNEL", "LF1M DPS kraul puis Le chef des Tranchebauges", "Truc-Royaume", "", "4. Recherche de groupe", "", "", 0, 4, "RechercheDeGroupe", 0, 99, "Player-1-99")
+    check(#N.recent == 1, "le 50e : 1 groupe trouvé")
+    local e = T._suggestions["Annonces:lfg"]
+    check(e and e.text == "Canal 4 : Truc cherche un DPS pour Kraal de Tranchebauge (à l'instant)", "ligne : " .. tostring(e and e.text))
+    print("VOIT: " .. tostring(e and e.text))
+    if e and e.onClick then M.Hw(function() T:UserAction(e.onClick, e) end) end
+    check(told == "Truc-Royaume", "clic : zone de saisie « /w Truc » ouverte (le joueur envoie)")
+    local after = 0
+    for _ in pairs(TreeAIDB) do after = after + 1 end
+    check(after == before, "rien de sauvé dans TreeAIDB")
+    -- en verrou du chat (message secret) : ignoré
+    M.Advance(1)
+    if forever then
+      N.recent = {}
+      M.chatLockdown = true
+      M.FireEvent("CHAT_MSG_CHANNEL", "LFM dps kraul", "Autre-Royaume", "", "", "", "", 0, 4, "", 0, 1, "")
+      M.chatLockdown = false
+      check(#N.recent == 0, "verrou du chat (message secret) : ignoré")
+    end
+    -- plafond de 5 messages par seconde
+    N.recent = {}
+    for i = 1, 20 do M.FireEvent("CHAT_MSG_CHANNEL", "LFM tank kraul", "Rafale" .. i, "", "", "", "", 0, 4, "", 0, i, "") end
+    check(#N.recent <= 6, "rafale : ≤ 5 messages lus par seconde (" .. #N.recent .. ")")
+    check(N.Match("cherche heal pour la cathé ce soir", { { label = "Monastère écarlate", words = { "cathé" } } }) ~= nil, "abréviation accentuée")
+    check(N.Match("la cathédrale est belle", { { label = "Monastère écarlate", words = { "cathé" } } }) == nil, "pas un groupe : rien")
+    Q.lastList = oldList
+    N.recent = {}
+    N.UpdateListen()
+    rawset(_G, "ChatFrameUtil", saved.ChatFrameUtil or nil) saved.ChatFrameUtil = nil
+    if T.ClearSuggestion then T:ClearSuggestion("Annonces:lfg") end
+  end
+
+  -- ================================================================ B20 : Foire de Sombrelune et fêtes
+  if want("fete") then
+    local N = T.Annonces
+    local opened = 0
+    stub("C_Calendar", {
+      OpenCalendar = function() opened = opened + 1 end,
+      GetNumDayEvents = function(off, day) return (off == 0 and day == 14) and 2 or 0 end,
+      GetDayEvent = function(_, _, i)
+        if i == 1 then return { title = "Fête du Nouvel an", calendarType = "PLAYER" } end
+        return { title = "Foire de Sombrelune", calendarType = "HOLIDAY", sequenceType = "ONGOING", endTime = { year = 2026, month = 11, monthDay = 15, weekday = 1, hour = 23, minute = 59 } }
+      end })
+    stub("C_DateAndTime", { GetCurrentCalendarTime = function() return { year = 2026, month = 11, monthDay = 14, weekday = 7, hour = 12, minute = 0 } end })
+    N.char.calDay = nil
+    N.OpenCalendarOnce()
+    check(opened == 1, "calendrier demandé (sans fenêtre)")
+    M.FireEvent("CALENDAR_UPDATE_EVENT_LIST")
+    local e = T._suggestions["Annonces:fete"]
+    check(e and e.text == "Foire de Sombrelune jusqu'à dimanche : buff de Sayge et tickets de la foire", "fête : " .. tostring(e and e.text))
+    print("VOIT: " .. tostring(e and e.text))
+    N.OpenCalendarOnce()
+    check(opened == 1, "une lecture par jour")
+    rawset(_G, "C_Calendar", saved.C_Calendar or nil) saved.C_Calendar = nil
+    rawset(_G, "C_DateAndTime", saved.C_DateAndTime or nil) saved.C_DateAndTime = nil
+    check(N.ReadCalendar() == nil, "pas de calendrier sur le client : rien (pas d'erreur)")
+  end
+
+  -- ================================================================ B12 : zones chaudes JcJ
+  if want("pvp") then
+    local Z = T.PvPZones
+    check(Z and Z.OnEnemyUnit and Z.Check, "module Zones chaudes JcJ")
+    Z.char.heat = {}
+    local wx, wy = 1050, 2050
+    stub("UnitPosition", function(u) if u == "player" then return wy, wx, 0, 1 end end)
+    M.player.subzone = "Camp des harpies"
+    local function enemy(i, targetsMe)
+      local u = "nameplate" .. i
+      M.units[u] = { name = "Ennemi" .. i, isPlayer = true, hostile = true, level = 30, faction = "Alliance", guid = "Player-1-0000" .. i, targetsPlayer = targetsMe }
+      ctx.fire("NAME_PLATE_UNIT_ADDED", u)
+    end
+    M.player.pvp = false
+    for i = 1, 3 do enemy(i) end
+    check(next(Z.char.heat) == nil, "pas de drapeau JcJ (serveur JcE) : rien de rangé")
+    M.player.pvp = true
+    for i = 1, 7 do enemy(i) end
+    enemy(3)
+    local key = Z.MyCell()
+    local e = key and Z.char.heat[key]
+    check(e and e.e == 7 and e.fac == "Alliance", "7 joueurs ennemis vus (une fois chacun) : " .. tostring(e and e.e))
+    enemy(8, true)
+    M.FireEvent("PLAYER_DEAD")
+    check(e and e.k == 1 and e.lk, "mort avec un ennemi qui te ciblait : « sûrement tué par un joueur »")
+    for i = 1, 8 do M.units["nameplate" .. i] = nil end
+    M.Advance(60)
+    -- ailleurs, la boussole pointe vers le camp : prévenu avant d'y entrer
+    wx, wy = 1050, 1350
+    local Cm = T.Compass
+    local oldCur, oldGeo = Cm.Current, Cm.Geo and Cm.Geo.World
+    Cm.Current = function() return { mapID = 1, x = 50, y = 50 } end
+    if Cm.Geo then Cm.Geo.World = function() return 1, 2100, 1050 end end
+    local txt = Z.Check()
+    check(txt and txt:find("Attention : 8 Alliance vus ce soir autour de Camp des harpies, sûrement tué par un joueur là il y a ", 1, true),
+      "avertissement avant le trajet : " .. tostring(txt))
+    print("VOIT: " .. tostring(txt))
+    check(T._suggestions["PvPZones:hot"] ~= nil, "ligne affichée")
+    check(Z.Check() == nil, "pas redit avant 10 min")
+    -- mort sans ennemi autour : pas comptée comme tuée par un joueur
+    M.Advance(30)
+    local k0 = e.k
+    M.FireEvent("PLAYER_DEAD")
+    check(e.k == k0, "mort sans joueur ennemi : rien de déduit")
+    -- 3 jours plus tard : oublié
+    M.serverTime = M.serverTime + 4 * 86400
+    Z.Prune()
+    check(next(Z.char.heat) == nil, "oublié après 3 jours")
+    Cm.Current = oldCur
+    if Cm.Geo then Cm.Geo.World = oldGeo end
+    M.player.pvp = nil
+    rawset(_G, "UnitPosition", saved.UnitPosition or nil) saved.UnitPosition = nil
+  end
+
+  -- ================================================================ B14 : bateaux et zeppelins « part dans 1:40 »
+  if want("boat") then
+    local R, N = T.Route, T.NavTime
+    check(R and R.BoatWait and N and N.SPFBoatDeparture, "Route.BoatWait + NavTime.SPFBoatDeparture")
+    if R.char then R.char.boat = {} end
+    local at = GetServerTime()
+    local w0, _, known0 = R.BoatWait(3, 4, at)
+    check(w0 == 303 / 2 and known0 == false, "sans Shortest Path ni départ vu : demi-période, dit « environ »")
+    local calls = 0
+    stub("ShortestPathForever", { API = { Estimate = function() return 300 end, EstimateDetail = function(m1, x1, y1, m2)
+      calls = calls + 1
+      check(type(m1) == "number" and type(x1) == "number" and x1 <= 1 and type(m2) == "number", "coordonnées 0..1 comme Estimate")
+      return 520, { { mode = "walk", to = "Quai", seconds = 20, wait = 0 }, { mode = "zeppelin", to = "Orgrimmar", seconds = 105, wait = 100 } }
+    end } })
+    N.boat.cache, N.boat.at = {}, -1e9
+    local w, cross, known = R.BoatWait(3, 4, at)
+    check(w == 100 and cross == 105 and known == true, "Shortest Path : part dans 100 s (pas 151) : " .. tostring(w))
+    check(R.MSS and R.MSS(w) == "1:40", "« part dans 1:40 »")
+    local w2 = R.BoatWait(3, 4, at + 60)
+    check(w2 == 40 and calls == 1, "réponse gardée (un seul appel), attente à l'heure d'arrivée au quai : " .. tostring(w2))
+    -- jamais en combat
+    N.boat.cache, N.boat.at = {}, -1e9
+    M.EnterCombat()
+    local _, _, k3 = R.BoatWait(3, 4, at)
+    check(calls == 1 and k3 == false, "en combat : aucun appel à Shortest Path")
+    M.LeaveCombat()
+    -- son API change (erreur) : plus aucun appel de la session
+    rawset(_G, "ShortestPathForever", { API = { EstimateDetail = function() error("boom") end } })
+    N.boat.cache, N.boat.at = {}, -1e9
+    R.BoatWait(3, 4, at)
+    check(N.boat.bad ~= nil, "erreur de son API : coupé et noté pour le rapport")
+    N.boat.bad, N.boat.cache, N.boat.at = nil, {}, -1e9
+    rawset(_G, "ShortestPathForever", saved.ShortestPathForever or nil) saved.ShortestPathForever = nil
+  end
+
   for name, v in pairs(saved) do rawset(_G, name, v or nil) end
 end
