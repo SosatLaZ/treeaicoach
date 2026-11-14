@@ -495,5 +495,58 @@ return function(M, ctx)
     rawset(_G, "ShortestPathForever", saved.ShortestPathForever or nil) saved.ShortestPathForever = nil
   end
 
+  -- ================================================================ B16 : liste de courses Auctionator en un clic
+  if want("atr") then
+    local D = T.AHDesk
+    M.AddItem(2589, { name = "Étoffe de lin", classID = 7 })
+    M.AddItem(118, { name = "Potion de soins mineure", classID = 0 })
+    local PL, B = T.ProfLevel, T.Bags
+    local oldC, oldS = PL and PL.Components, B and B.Shopping
+    if PL then PL.Components = function() return { { line = "tailoring", items = { { id = 2589, n = 40, src = "ah" }, { id = 2320, n = 5, src = "vendor" } } } } end end
+    if B then B.Shopping = function() return { { cat = "hpot", id = 118, n = 5, src = "hv", ah = 2500 }, { cat = "pet", n = 10 } } end end
+    D:Clear("atr")
+    D.ShowAtrList()
+    check(T._suggestions["AHDesk:atr"] == nil, "sans Auctionator : pas de bouton")
+    local made, conv = nil, 0
+    stub("Auctionator", { API = { v1 = {
+      CreateShoppingList = function(caller, name, list) made = { caller = caller, name = name, list = list } end,
+      ConvertToSearchString = function(_, term) conv = conv + 1 return '"' .. term.searchString .. '";;0;0;0;0;0;0;0;0;;#;;' .. term.quantity end } } })
+    D.ShowAtrList()
+    local e = T._suggestions["AHDesk:atr"]
+    check(e and e.text == "Liste TreeAI dans Auctionator (2 objets)", "bouton : " .. tostring(e and e.text))
+    print("VOIT: " .. tostring(e and e.text))
+    check(made == nil, "rien écrit avant ton clic")
+    if e and e.onClick then M.Hw(function() T:UserAction(e.onClick, e) end) end
+    check(made and made.caller == "TreeAI" and made.name == "TreeAI" and #made.list == 2 and conv == 2, "clic : liste « TreeAI » écrite dans Auctionator (2 recherches)")
+    check(made and made.list[1]:find('"Potion de soins mineure"', 1, true) and made.list[2]:find(";40", 1, true), "recherches exactes avec la quantité")
+    if PL then PL.Components = oldC end
+    if B then B.Shopping = oldS end
+    rawset(_G, "Auctionator", saved.Auctionator or nil) saved.Auctionator = nil
+  end
+
+  -- ================================================================ profil du joueur (« sur ») : ce qui y tourne
+  if only == "sur" then
+    check(T:ModuleProfile() == "sur", "profil « sur »")
+    -- Export (allumé en « sur ») apprend les drops de quête sur Forever malgré l'absence de GetLootSourceInfo
+    local X = T.Export
+    local NPC, PAW = 1131, 884
+    M.AddItem(PAW, { name = "Patte de loup", classID = 12 })
+    if X and X.data then X.data._itemNpcs = { [PAW] = { [NPC] = true } } end
+    if TreeAIDB.learn then TreeAIDB.learn.drops = {} end
+    for n = 1, 6 do
+      M.target = { exists = true, name = "Loup affamé", guid = guid(NPC, n), dead = true }
+      M.loot = n % 2 == 0 and { { id = PAW, name = "Patte de loup" } } or { { name = "2 pa" } }
+      M.FireEvent("LOOT_OPENED", false)
+    end
+    local L = TreeAIDB.learn and TreeAIDB.learn.drops and TreeAIDB.learn.drops[PAW]
+    check(L and L.n == 6 and L.k == 3, "« sur » : Export apprend le taux de la Patte (3 sur 6) : " .. tostring(L and L.n))
+    -- les nouveautés lourdes restent en « Complet » (budget « sur » inchangé) : coupées, et rien ne casse
+    for _, n in ipairs({ "Annonces", "PvPZones", "Stats", "AHDesk" }) do
+      local m = T.modules[n]
+      check(m and not m._active, n .. " coupé en « sur » (bêta, un clic dans Plus → Modules)")
+    end
+    M.loot, M.target = nil, { exists = false }
+  end
+
   for name, v in pairs(saved) do rawset(_G, name, v or nil) end
 end

@@ -26,7 +26,7 @@ local M = T:RegisterModule("AHDesk", {
   title = "Achat-revente (HV)",
   description = "À l'hôtel des ventes : files « Acheter », « Annuler » et « Poster » (un clic = une action), gain sûr ou probable, journal et objectif du jour.",
   defaults = { enabled = true, dock = true, goal = 50, sharePct = 50, itemPct = 20, minNetPa = 1, marginPct = 15, reset = true, resetCapPo = 3,
-    merchantDeals = true, houseGap = true },
+    merchantDeals = true, houseGap = true, atrList = true },
   charDefaults = { ev = {}, open = {}, posts = {}, names = {}, seen = {}, ahTime = {}, cxl = {} },
   options = {
     { key = "dock", type = "toggle", label = "Panneau collé à la fenêtre de l'HV (Acheter / Poster)" },
@@ -39,6 +39,7 @@ local M = T:RegisterModule("AHDesk", {
     { key = "resetCapPo", type = "range", label = "Plafond d'un mur à racheter pour réguler (po)", min = 1, max = 50, step = 1 },
     { key = "merchantDeals", type = "toggle", label = "Chez un marchand : objets à revendre à l'HV (et stock limité remis)" },
     { key = "houseGap", type = "toggle", label = "À l'HV : écart de prix avec l'autre HV (faction / neutre), d'après tes scans" },
+    { key = "atrList", type = "toggle", label = "À l'HV : « Liste TreeAI dans Auctionator » (compos du métier, potions, munitions)" },
   },
 })
 T.AHDesk = M
@@ -1800,6 +1801,80 @@ function M.ShowHouseGap()
       "Commission, dépôt perdu si invendu et rythme des ventes de chaque maison comptés." } })
 end
 
+-- B16 : liste de courses Auctionator en un clic (API publique d'Auctionator, écrite dans SA liste, sur ton clic) :
+-- composants à l'HV du plan de métier (ProfLevel), potions / nourriture / munitions qui te manquent (T.Bags). Tu fais
+-- ensuite les recherches toi-même dans Auctionator : TreeAI n'achète rien ici.
+local function atrAPI()
+  local A = rawget(G, "Auctionator")
+  local v = type(A) == "table" and type(A.API) == "table" and A.API.v1
+  return type(v) == "table" and type(v.CreateShoppingList) == "function" and v or nil
+end
+M.AtrAPI = atrAPI
+--- { {id, n, name} } sans doublon (le plus grand besoin gardé)
+function M.ShoppingItems()
+  local byId, out = {}, {}
+  local function add(id, n)
+    id, n = num(id), max(1, n0(n))
+    if not id then return end
+    local name = API.ItemName and API.ItemName(id)
+    if type(name) ~= "string" or name == "" then return end
+    local e = byId[id]
+    if e then e.n = max(e.n, n) return end
+    e = { id = id, n = n, name = name }
+    byId[id] = e
+    out[#out + 1] = e
+  end
+  local PL = T.ProfLevel
+  if PL and type(PL.Components) == "function" then
+    local ok, lines = pcall(PL.Components, true)
+    for _, l in ipairs(ok and type(lines) == "table" and lines or {}) do
+      for _, it in ipairs(type(l) == "table" and type(l.items) == "table" and l.items or {}) do
+        if it.src == "ah" then add(it.id, it.n) end
+      end
+    end
+  end
+  local B = T.Bags
+  if B and type(B.Shopping) == "function" then
+    local ok, list = pcall(B.Shopping)
+    for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+      if type(e) == "table" and e.id and (e.src == "hv" or e.ah) then add(e.id, e.n) end
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+--- écrit la liste « TreeAI » dans Auctionator (sur le clic du joueur) → nombre d'objets, ou nil + raison
+function M.AuctionatorList()
+  local api = atrAPI()
+  if not api then return nil, "Auctionator absent" end
+  local items = M.ShoppingItems()
+  if #items == 0 then return nil, "rien à acheter à l'HV" end
+  local terms = {}
+  for _, it in ipairs(items) do
+    local term
+    if type(api.ConvertToSearchString) == "function" then
+      local ok, sstr = pcall(api.ConvertToSearchString, "TreeAI", { searchString = it.name, isExact = true, quantity = it.n })
+      if ok and type(sstr) == "string" and sstr ~= "" then term = sstr end
+    end
+    terms[#terms + 1] = term or it.name
+  end
+  local ok, err = pcall(api.CreateShoppingList, "TreeAI", "TreeAI", terms)
+  if not ok then diag("atrListErr", T.Cut and T.Cut(tostring(err), 80) or tostring(err)) return nil, "Auctionator a refusé la liste" end
+  say(fmt("Liste « TreeAI » prête dans Auctionator : %d objet%s.", #items, #items > 1 and "s" or ""))
+  return #items
+end
+function M.ShowAtrList()
+  if not (cfg("atrList", true) and atrAPI()) then if M.Clear then M:Clear("atr") end return end
+  local items = M.ShoppingItems()
+  if #items == 0 then if M.Clear then M:Clear("atr") end return end
+  local names = {}
+  for i, it in ipairs(items) do if i <= 3 then names[#names + 1] = it.name end end
+  M:Suggest("atr", fmt("Liste TreeAI dans Auctionator (%d objet%s)", #items, #items > 1 and "s" or ""), 1, { ttl = 600,
+    onClick = function() M.AuctionatorList() if M.Clear then M:Clear("atr") end end,
+    tooltip = { "Liste de courses Auctionator", table.concat(names, ", ") .. (#items > 3 and fmt(" et %d autre%s", #items - 3, #items > 4 and "s" or "") or ""),
+      "Un clic : la liste « TreeAI » est écrite dans Auctionator. Tu fais les recherches toi-même." } })
+end
+
 -- ===================================================================== cycle de vie
 function M.AUCTION_HOUSE_SHOW()
   M.ahOpen, M.openT = true, now()
@@ -1809,6 +1884,7 @@ function M.AUCTION_HOUSE_SHOW()
     local z = try(G.GetZoneText)
     if type(r) == "table" and type(z) == "string" and z ~= "" then r.zone = z end
     if cfg("houseGap", true) then T:After(1, function() if M.ahOpen then pcall(M.ShowHouseGap) end end) end
+    T:After(1.5, function() if M.ahOpen then pcall(M.ShowAtrList) end end)
   end
   if T.Bags and T.Bags.Listen then pcall(T.Bags.Listen, "ahdesk", true) end   -- BAGS_VERDICTS tant que l'HV est ouvert
   if not auc() then return end
@@ -1832,6 +1908,7 @@ function M.AUCTION_HOUSE_CLOSED()
   if T.Bags and T.Bags.Listen then pcall(T.Bags.Listen, "ahdesk", false) end
   for _, d in ipairs(M.all) do if d.state == "confirm" then d.state = nil end d.liveT = nil end
   M.postQ, M.waitQ, M.sessPosted, M.cxlQ = {}, {}, {}, {}
+  if M.Clear then M:Clear("atr") M:Clear("house") end   -- (5.2 EDGE-B) lignes de l'HV : seulement HV ouvert
   if M.frame then M.frame:Hide() end
 end
 function M:OnInit()
