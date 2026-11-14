@@ -6,6 +6,7 @@ return function(M, ctx)
   local T = TreeAI
   local check = ctx.check
   local only = os.getenv("EDGEB_ONLY")
+  if only == "" then only = nil end
   local function want(k) return not only or only == k end
   if M.inCombat then M.LeaveCombat() end
   local saved = {}
@@ -204,6 +205,123 @@ return function(M, ctx)
     M.instance = false
     rawset(_G, "UnitPosition", saved.UnitPosition or nil)
     saved.UnitPosition = nil
+  end
+
+  -- ================================================================ B8 : acheter chez le marchand, revendre à l'HV
+  if want("merch") then
+    local D, A, X = T.AHDesk, T:GetModule("Auction"), T.AHMath
+    check(D and D.MerchantScanStart and X and X.merchantDeal and A, "AHDesk marchand → HV")
+    -- maths pures : mêmes frais et mêmes preuves que l'achat-revente à l'HV
+    local EV = { ok = true, days = 5, scans = 10, hours = 60, sold = 2, sellers = 6, volPct = 5, ageH = 20 }
+    local d = X.merchantDeal({ id = 1, price = 12000, lot = 1, avail = 1, market = 60000, sold = 2, ahead = 0, maxQty = 6,
+      vendorUnit = 3000, hours = 24, neutral = false, ev = EV }, setmetatable({ maxAgeH = 48 }, { __index = X.RULES }))
+    local pm = X.sellPm(2, 0, 1, 24)
+    local want_ = X.flipNet(12000, 60000, 1, X.deposit(3000, 1, 24, false), pm, false)
+    check(d and d.lots == 1 and d.net == want_ and d.class == "probable", "1 lot (stock 1), net exact au cuivre : " .. tostring(d and d.net) .. " / " .. want_)
+    check(X.merchantDeal({ id = 1, price = 12000, lot = 1, market = 60000, sold = 2, maxQty = 6, vendorUnit = 3000, hours = 24,
+      ev = { ok = true, days = 1, scans = 2, hours = 5, sold = 2, sellers = 6 } }) == nil, "preuves minces : aucune affaire")
+    check(X.merchantDeal({ id = 1, price = 55000, lot = 1, market = 60000, sold = 2, maxQty = 6, vendorUnit = 3000, hours = 24, ev = EV },
+      setmetatable({ maxAgeH = 48 }, { __index = X.RULES })) == nil, "marge sous 15 % après frais : aucune affaire")
+    -- sur le jeu (mock) : un marchand avec une recette en stock limité, l'HV mesurée sur 4 jours
+    local RECIPE, THREAD = 6271, 2320
+    M.AddItem(RECIPE, { name = "Patron : Sac en laine rouge", sellPrice = 3000, classID = 9 })
+    M.AddItem(THREAD, { name = "Fil grossier", sellPrice = 2, classID = 7, stack = 20 })
+    local r = A.RealmData()
+    local h = {}
+    for i = 1, 30 do h[i] = 60000 end
+    r.items[RECIPE] = { h = h, last = GetServerTime() - 3600, v = 3000 }
+    r.items[THREAD] = { h = h, last = GetServerTime() - 3600, v = 2 }
+    local oldLiq = A.Liq
+    local thin = false
+    A.Liq = function(id)
+      if id == RECIPE then
+        return thin and { ok = false, market = 60000, vol = 0.1, sold = 0.2, days = 1, scans = 2, hours = 4, sellers = 1, reasons = { { code = "days", text = "historique trop court" } } }
+          or { ok = true, market = 60000, vol = 0.1, sold = 2, days = 4, scans = 10, hours = 60, sellers = 6, reasons = {} }
+      end
+      return { ok = false, market = 0, reasons = {} }
+    end
+    M.units.npc = { name = "Marchande", guid = "Creature-0-1-2-3-2840-0000AAAA" }
+    M.merchantItems = { { id = THREAD, price = 10, stack = 1 }, { id = RECIPE, price = 12000, stack = 1, avail = 1 } }
+    M.SetMerchant(true)
+    M.Advance(1, 0.02)
+    local e = T._suggestions["AHDesk:merch"]
+    -- prix habituel prudent = médiane × (1 − volatilité / 2) = 57 000
+    local d2 = X.merchantDeal({ id = RECIPE, price = 12000, lot = 1, avail = 1, market = 57000, sold = 2, ahead = 0, maxQty = 6,
+      vendorUnit = 3000, hours = 24, neutral = false, ev = EV }, setmetatable({ maxAgeH = 48 }, { __index = X.RULES }))
+    local dn = d2 and d2.net or 0
+    check(e and e.text == "Achète Patron : Sac en laine rouge (1 en stock, 1 po 20 pa) : HV 5 po 70 pa, +"
+      .. D.Money(dn - dn % 100) .. " net", "ligne chez le marchand : " .. tostring(e and e.text))
+    print("VOIT: " .. tostring(e and e.text))
+    check(e and e.onClick, "un clic pour acheter")
+    local money0, bought0 = M.player.money, #M.bought
+    if e and e.onClick then M.Hw(function() T:UserAction(e.onClick, e) end) end
+    check(#M.bought == bought0 + 1 and M.bought[#M.bought].id == RECIPE and M.bought[#M.bought].qty == 1 and M.player.money == money0 - 12000,
+      "un clic = un lot acheté (1 seul appel)")
+    check(T._suggestions["AHDesk:merch"] == nil, "stock épuisé : la ligne part")
+    check((D.char.open[RECIPE] or {}).n == 1, "acheté pour revendre : noté dans le journal")
+    M.SetMerchant(false)
+    -- marché mince : rien
+    thin = true
+    M.SetMerchant(true)
+    M.Advance(1, 0.02)
+    check(T._suggestions["AHDesk:merch"] == nil, "marché mince : aucune ligne")
+    M.SetMerchant(false)
+    thin = false
+    -- mémoire du stock : vu vide, remis 2 h après, de nouveau vide → « a sûrement remis » après 2 h, pas avant
+    local V = D.VendorsDB()
+    local vend = V[2840]
+    check(vend and vend.i[RECIPE] and vend.i[RECIPE].a == 1, "stock limité retenu par marchand")
+    local t0 = M.serverTime
+    D.NoteStock(2840, RECIPE, 0, 12000, 1, true)
+    M.serverTime = t0 + 7200
+    D.NoteStock(2840, RECIPE, 1, 12000, 1, true)
+    check(vend.i[RECIPE].d == 7200, "délai de remise observé : 2 h")
+    D.NoteStock(2840, RECIPE, 0, 12000, 1, true)
+    vend.z, vend.m = "Baie-du-Butin", 210
+    M.serverTime = t0 + 7200 + 3600
+    check(#D.RestockLines(210) == 0, "1 h après : pas encore « sûrement »")
+    M.serverTime = t0 + 7200 + 7300
+    local l = D.RestockLines(210)[1]
+    check(l and l.text:find("Le marchand de Baie-du-Butin a sûrement remis Patron : Sac en laine rouge en stock (vu vide il y a", 1, true),
+      "remis en stock : " .. tostring(l and l.text))
+    A.Liq = oldLiq
+    r.items[RECIPE], r.items[THREAD] = nil, nil
+    M.units.npc, M.merchantItems = nil, {}
+  end
+
+  -- ================================================================ B21 : HV de faction / HV neutre
+  if want("house") then
+    local D, A, X = T.AHDesk, T:GetModule("Auction"), T.AHMath
+    local CLOTH = 4339
+    M.AddItem(CLOTH, { name = "Étoffe de mage", sellPrice = 100, classID = 7, stack = 20 })
+    local other, here = A.OtherHouseKey()
+    check(other and here and other == here .. "-N", "l'autre maison du royaume : " .. tostring(other))
+    A.db.realms[other] = { items = { [CLOTH] = { h = {}, last = GetServerTime() - 3 * 3600 } }, n = 0, zone = "Baie-du-Butin" }
+    A.db.realms[here].items[CLOTH] = { h = {}, last = GetServerTime() - 600 }
+    A.db.realms[here].zone = "Orgrimmar"
+    local oldAt = A.LiqAt
+    local LIQ = { [here] = { ok = true, market = 11000, vol = 0, sold = 40, days = 5, scans = 10, hours = 60, sellers = 8 },
+      [other] = { ok = true, market = 24000, vol = 0, sold = 30, days = 5, scans = 8, hours = 50, sellers = 5 } }
+    A.LiqAt = function(key, id) return id == CLOTH and LIQ[key] or nil end
+    check(#D.HouseGaps() == 0, "rien en sacs : rien")
+    M.AddToBags(CLOTH, 12)
+    local g = D.HouseGaps()[1]
+    local na = X.netAt({ unit = 11000, neutral = false, sold = 40 }, 12, 100, 24)
+    local nb = X.netAt({ unit = 24000, neutral = true, sold = 30 }, 12, 100, 24)
+    check(g and g.gap == nb - na, "gain exact (commission 15 % neutre, dépôts) : " .. tostring(g and g.gap) .. " / " .. (nb - na))
+    local txt = g and D.HouseGapText(g)
+    check(txt and txt:find("Étoffe de mage : ", 1, true) and txt:find(" à Baie-du-Butin (net, après commission de 15 %) : garde tes 12 pour là-bas", 1, true),
+      "texte : " .. tostring(txt))
+    print("VOIT: " .. tostring(txt))
+    -- l'autre maison vue il y a plus de 48 h : rien
+    A.db.realms[other].items[CLOTH].last = GetServerTime() - 50 * 3600
+    check(#D.HouseGaps() == 0, "scan de l'autre maison trop vieux : rien")
+    A.db.realms[other].items[CLOTH].last = GetServerTime() - 3600
+    LIQ[other].days = 1
+    check(#D.HouseGaps() == 0, "preuves minces à l'autre maison : rien")
+    A.LiqAt = oldAt
+    A.db.realms[other] = nil
+    M.RemoveFromBags(CLOTH, 12)
   end
 
   for name, v in pairs(saved) do rawset(_G, name, v or nil) end

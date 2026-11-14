@@ -1032,6 +1032,26 @@ function M.Liq(id)
   return liq
 end
 M.liqCache = {}
+-- (5.2 EDGE-B, B21) l'AUTRE maison du royaume (HV de faction ↔ HV neutre) : sa clé, et la liquidité d'un objet tirée
+-- de TES scans là-bas seulement (rien d'Auctionator, qui ne sait pas de quelle maison vient son prix)
+function M.OtherHouseKey()
+  local _, key = M.RealmData()
+  if type(key) ~= "string" then return nil end
+  if key:sub(-2) == "-N" then return key:sub(1, -3), key end
+  return key .. "-N", key
+end
+function M.LiqAt(key, id)
+  local db = M.db
+  local r = db and type(db.realms) == "table" and db.realms[key]
+  local rec = type(r) == "table" and type(r.items) == "table" and r.items[id]
+  if type(rec) ~= "table" then return nil end
+  local _, _, q, ilvl, minL, _, _, stack, _, _, _, classID = M.ItemInfo(id)
+  local label, prior = F.demand(classID, q, stack, ilvl, minL, try(_G.UnitLevel, "player"))
+  local ageDays = (now() - n0(rec.last)) / 86400
+  local liq = F.liquidity(points(rec), stack or 20, q or 1, prior, nil, ageDays)
+  liq.class, liq.last = label, n0(rec.last)
+  return liq
+end
 
 local function held(id)
   local n = n0(try(_G.GetItemCount, id))
