@@ -62,7 +62,7 @@ local function meth(o, m, ...)
   local f = type(o) == "table" and o[m]
   if type(f) == "function" then return pass(pcall(f, o, ...)) end
 end
-local function now() return tonumber((try(G.GetTime))) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function wall() return tonumber((try(G.GetServerTime))) or tonumber((try(G.time))) or 0 end
 local function inCombat() return T.InCombat and T:InCombat() or false end
 local function Th() local t = T.Theme if type(t) == "table" and type(t.Color) == "function" then return t end end

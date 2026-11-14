@@ -22,7 +22,7 @@ local function try(fn, ...) if type(fn) ~= "function" then return nil end return
 local function G(name) return rawget(_G, name) end
 local function C(ns, fn) local t = G(ns) return type(t) == "table" and t[fn] or nil end
 local function ns(v) local f = G("issecretvalue") if f and f(v) then return nil end return v end
-local function now() return tonumber(try(G("GetTime"))) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat() return T.InCombat and T:InCombat() or false end
 -- (5.1 ROUTE6, audit B11) le suivi du jeu appartient au joueur : TreeAI n'y ajoute ni n'y retire RIEN par défaut. Le suivi
 -- auto par zone est une option à cocher soi-même (Trajet → « Suivi du jeu », ou la pastille) — coupée d'office, et

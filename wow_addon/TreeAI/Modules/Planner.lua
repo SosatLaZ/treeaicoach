@@ -42,7 +42,7 @@ local function try(fn, ...)
 end
 local function G(name) return rawget(_G, name) end
 local function C(ns, fn) local t = G(ns) return type(t) == "table" and t[fn] or nil end
-local function now() return try(G("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function epoch() return try(G("time")) or floor(now()) end
 local function clock() return try(G("debugprofilestop")) or now() * 1000 end
 local function inCombat() return T.InCombat and T:InCombat() or false end

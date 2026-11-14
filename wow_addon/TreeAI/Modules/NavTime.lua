@@ -68,7 +68,7 @@ local function try(fn, ...) if type(fn) ~= "function" then return nil end return
 local function G(n) return rawget(_G, n) end
 local function secret(v) local f = G("issecretvalue") return f and v ~= nil and f(v) and true or false end
 local function num(v) if v == nil or secret(v) then return nil end return tonumber(v) end
-local function now() return num(try(G("GetTime"))) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat() return T.InCombat and T:InCombat() or false end
 
 -- ------------------------------------------------------------------ stockage (compte : vitesses + détours ; perso : journal)

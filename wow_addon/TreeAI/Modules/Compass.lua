@@ -56,7 +56,7 @@ local function try(fn, ...)
   if type(fn) ~= "function" then return nil end
   return tryPass(pcall(fn, ...))
 end
-local function now() return try(_G.GetTime) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local cut = T.Cut   -- (4.0) Core : n caractères UTF-8 (« … » compris), jamais une lettre accentuée coupée
 --- (4.1 INTEG) le texte de la cible dans la boîte (40 lettres) : un arrêt à plusieurs quêtes trop long garde la 1re
 --- entière et le nombre des autres (« Rendre « A » (+2) »), pas « Rendre « A » + Ren… » ; la fenêtre dit tout

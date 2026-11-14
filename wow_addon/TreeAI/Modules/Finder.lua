@@ -54,7 +54,7 @@ local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and 
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
 local function G(n) return rawget(_G, n) end
 local function C(ns, fn) local t = G(ns) return type(t) == "table" and t[fn] or nil end
-local function now() return try(G("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat() return T.InCombat and T:InCombat() or false end
 local function secret(v) local f = G("issecretvalue") return f and try(f, v) and true or false end
 local function pub(v) if secret(v) then return nil end return v end
@@ -754,7 +754,7 @@ function F.GoTo(r)
   if not (r and r.map and r.x) then F:Say("Pas de position connue pour ça") return nil end
   local Cm = T.Compass
   if not (Cm and Cm.SetTarget) then return nil end
-  return try(Cm.SetTarget, Cm, { mapID = r.map, x = r.x, y = r.y, label = cut(r.stopLabel or r.title, 40), source = "finder" })
+  return try(Cm.SetTarget, Cm, { mapID = r.map, x = r.x, y = r.y, label = cut(r.stopLabel or r.title, 40), source = r.cat == "pet" and "tame" or "finder" })   -- (5.2) « tame » : pistage des bêtes (Chasseur)
 end
 local function stops() F.char.stops = type(F.char.stops) == "table" and F.char.stops or {} return F.char.stops end
 local function leg(a, b)

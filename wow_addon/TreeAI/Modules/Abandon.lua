@@ -514,7 +514,7 @@ function A.HowTo(title) return fmt(A.HOWTO, cutT(title or "?", 40)) end
 local function g(name) return rawget(_G, name) end
 local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and _G.TreeAI.Swallow if sw then sw((...), "Abandon") end return nil end
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
-local function now() return try(g("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function secret(v) local f = g("issecretvalue") return type(f) == "function" and f(v) and true or false end
 local function sv(v) if v == nil or secret(v) then return nil end return v end
 local function mod(n) local m = T.modules and T.modules[n] return (m and (not m.IsEnabled or m:IsEnabled())) and m or nil end

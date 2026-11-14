@@ -51,7 +51,7 @@ local function try(fn, ...)
 end
 local function G(name) return rawget(_G, name) end
 local function C(ns, fn) local t = G(ns) return type(t) == "table" and t[fn] or nil end
-local function now() return try(G("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat() return T.InCombat and T:InCombat() or false end
 local cut = T.Cut   -- (4.0) Core : n caractères UTF-8 (« … » compris), jamais une lettre accentuée coupée
 local function opt(k) return not (R.db and R.db[k] == false) end

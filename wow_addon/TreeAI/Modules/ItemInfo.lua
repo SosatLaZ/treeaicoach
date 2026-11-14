@@ -64,7 +64,7 @@ local function num(v) return tonumber(sv(v)) end
 local function str(v) v = sv(v) if type(v) == "string" and v ~= "" then return v end return nil end
 local function low(s) return tostring(s or ""):lower() end
 local function opt(k) return M.db ~= nil and M.db[k] ~= false end
-local function now() return num(try(_G.GetTime)) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat() return (T.InCombat and T:InCombat()) and true or false end
 local function mod(n) local m = T.modules and T.modules[n] if type(m) == "table" then return m end return nil end
 local function level() return num(try(_G.UnitLevel, "player")) or 1 end

@@ -62,7 +62,7 @@ local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and 
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
 local function secret(v) local f = rawget(G, "issecretvalue") return type(f) == "function" and try(f, v) and true or false end
 local function sv(v) if v == nil or secret(v) then return nil end return v end
-local function now() return try(G.GetTime) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function clock() return try(G.time) or floor(now()) end
 local function opt(k) return M.db and M.db[k] end
 local function inCombat() return T:InCombat() end

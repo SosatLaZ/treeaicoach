@@ -4,11 +4,12 @@ default module profile (« sur ») when the feature is on by default there, on t
   1. range light (Hunter.lua) — edge_range_scenario.lua (also with TREEAI_WOW_SECRET_RETURNS=always: no secret predicate)
   2. beast teacher tooltip / plate paw + Beast Lore capture, 5. stable memory + rank-learning plan, 7. learned runners
      (Hunter.lua + Finder.TeachPlan) — edge_hunter_scenario.lua
-  6. hunter tracking advice (Edge2.lua, « Complet ») — edge2_scenario.lua (test_edge2.py)
+  6. hunter tracking advice (5.2 INTEG: Hunter.lua, « sur ») — integ52_scenario.lua (test_integ52.py)
  10. rare memory + group share (Detect.lua, Group.lua « E;rare »), 15. exact graveyards (Speed.lua), 19. « TAI Rares
      Zone » macro (Macros.lua + Data/Macros.lua) — edge_world_scenario.lua
  13. free / tapped quest mobs on nameplates, 18. aggro radius (option) (Highlight.lua) — highlight_scenario.lua
- 17. buffs ending before the pull (Fight.lua, « Complet ») — edge_pull_scenario.lua
+ 17. buffs ending before the pull (5.2 INTEG: Hunter.lua for a hunter, « sur »; Fight.lua for the others, « Complet »)
+     — edge_pull_scenario.lua (hunter and mage), integ52_scenario.lua
 """
 import os
 import re
@@ -71,9 +72,9 @@ def test_rares_graveyards_zone_macro(flavor):
     _run("edge_world_scenario.lua", flavor)
 
 
-@pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
-def test_buffs_ending_before_the_pull(flavor):
-    _run("edge_pull_scenario.lua", flavor, profile="tout")
+@pytest.mark.parametrize("flavor,cls", [("modern", "HUNTER"), ("legacy", "MAGE"), ("forever", "HUNTER"), ("forever", "MAGE")])
+def test_buffs_ending_before_the_pull(flavor, cls):
+    _run("edge_pull_scenario.lua", flavor, cls=cls, profile="tout")
 
 
 def test_zone_rares_macro_is_one_try_per_press():

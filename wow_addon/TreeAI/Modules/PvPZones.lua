@@ -3,8 +3,8 @@ local tonumber = function(v) return _G.tonumber(v) end   -- tonumber(f()) : un 2
 -- serveur JcJ en zone contestée, ou mode guerre). Données vraies, à toi seulement :
 --  * joueurs ennemis VUS (barres de nom, via T:OnPlates ; un même joueur compté une fois par 10 min), rangés dans la case
 --    de 200 m où TU étais (leur position n'est pas lisible) ; compte « ce soir » = les 6 dernières heures ;
---  * « sûrement tué par un joueur » : PLAYER_DEAD alors qu'un joueur ennemi te ciblait (barre de nom « te cible ») ou
---    était ta cible dans les 10 s : une DÉDUCTION (pas de journal de combat sur Forever), dite comme telle ;
+--  * « sûrement tué par un joueur » : PLAYER_DEAD alors qu'un joueur ennemi te ciblait (barre de nom « te cible ») dans
+--    les 10 s, ou était ta cible à ta mort : une DÉDUCTION (pas de journal de combat sur Forever), dite comme telle ;
 --  * oublié après 3 jours.
 -- Le trajet de route6 n'a pas d'entrée pour un autre danger que tes morts : ici une ligne à part, quand la droite vers
 -- la cible de ta boussole (ou ta case) traverse une case chaude. Rien en combat, rien dans le chat, lecture seule.
@@ -111,6 +111,7 @@ function M.OnTarget()
 end
 --- mort : un joueur ennemi te ciblait ou était ta cible dans les 10 s → « sûrement tué par un joueur » dans cette case
 function M.OnDead()
+  M.OnTarget()   -- (5.2 INTEG) ta cible au moment de la mort (plus d'écoute de chaque changement de cible)
   if not M.PvPOn() or clock() - hostileAt > HOSTILE_S then return false end
   local key = myCell()
   local e = key and cellRec(key, true)
@@ -199,7 +200,6 @@ function M:OnEnable()
       for unit in pairs(units) do M.OnEnemyUnit(unit) end
     end)
   end
-  M:RegisterEvent("PLAYER_TARGET_CHANGED", function() M.OnTarget() end)
   M:RegisterEvent("PLAYER_DEAD", function() M.OnDead() end)
   M:RegisterEvent("ZONE_CHANGED", function() pcall(M.Check) end)
   M:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() pcall(M.Check) end)

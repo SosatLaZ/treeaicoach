@@ -1448,7 +1448,12 @@ function M.PageCraft(Ly, list)
 end
 
 local DOCK_W = 316
-function M.Docked() return M._active == true and cfg("dock", true) and auc() ~= nil end
+-- (5.2 INTEG) en profil « sur », le bureau se réveille une image après l'HV (un module par image) : il compte déjà
+function M.Docked()
+  local on = M._active == true or (M.db and M.db.enabled ~= false and not M._asleep and T.SAFE_DEMAND and T.SAFE_DEMAND.AHDesk
+    and T.ModuleProfile and T:ModuleProfile() == "sur")
+  return on and cfg("dock", true) and auc() ~= nil or false
+end
 local function keyName()
   local A = T.modules and T.modules.Auction
   local k = type(A) == "table" and A.RafaleKey and try(A.RafaleKey)
@@ -1558,6 +1563,9 @@ end
 -- B8 : chez un marchand, chaque objet est lu (C_MerchantFrame.GetItemInfo, ≤ 150 lectures étalées par T:Spread, 15 par
 -- image) ; une affaire = X.merchantDeal (mêmes frais, mêmes preuves que l'achat-revente à l'HV, classe « probable » au
 -- mieux ; seul écart : des prix HV vus il y a ≤ 48 h, car on n'est pas devant l'HV). UN clic = UN lot acheté.
+-- (5.2 INTEG) écart tranché : au-delà de 12 h (la règle de l'HV), « probable » SEULEMENT avec les preuves de ventes sur
+-- plusieurs jours (modèle de liquidité valide, ≥ 3 jours d'historique, ventes mesurées) — et la ligne dit l'âge des prix
+-- (« prix HV d'il y a 30 h »).
 -- Stock limité retenu par marchand (épuisé → remis : délai observé) : « a sûrement remis … en stock » seulement après
 -- au moins ce délai observé. Rien dans le chat, rien en combat, aucun cadre du jeu touché.
 local MERCH_N, MERCH_STEP, CAP_VENDORS, CAP_VITEMS = 150, 15, 60, 20
@@ -1622,6 +1630,10 @@ local function merchantDealFor(A, id, price, lot, avail)
   local liq = A.Liq(id)
   if type(liq) ~= "table" or not liq.ok or n0(liq.market) <= 0 then return nil end
   local evd = evidenceOf(A, id, liq)
+  if n0(evd.ageH) > n0(R.maxAgeH) and not (evd.ok and n0(evd.days) >= R.minDays and n0(evd.sold) >= R.minSold
+      and n0(evd.hours) >= R.minHours) then
+    return nil
+  end
   local R2 = {}
   for k, v in pairs(R) do R2[k] = v end
   R2.maxAgeH = M.MERCH_AGE_H
@@ -1689,6 +1701,10 @@ end
 function M.MerchantText(d)
   local stock = d.avail and (d.avail .. " en stock, ") or ""
   local function short(c) c = floor(n0(c)) if c >= 10000 then c = c - c % 100 end return money(c) end   -- pas de pc au-delà d'1 po
+  if n0(d.ageH) > n0(X.RULES.maxAgeH) then   -- (5.2 INTEG) prix de plus de 12 h : l'âge dans la ligne (le prix HV : infobulle)
+    return fmt("Achète %s (%s%s) : +%s net, prix HV d'il y a %d h", T.Cut and T.Cut(d.name or "?", 22, "") or d.name,
+      stock, short(d.lotPrice), short(d.net), floor(n0(d.ageH) + 0.5))
+  end
   return fmt("Achète %s (%s%s) : HV %s, +%s net", T.Cut and T.Cut(d.name or "?", 30, "") or d.name,
     stock, short(d.lotPrice), short(d.sellUnit * d.lot), short(d.net))
 end
@@ -1696,7 +1712,7 @@ function M.ShowMerchantDeal()
   local d = M.merchDeals and M.merchDeals[1]
   if not d then if M.Clear then M:Clear("merch") end return end
   M:Suggest("merch", M.MerchantText(d), 2, { ttl = 600, onClick = function() M.BuyMerchantDeal() end,
-    tooltip = { "Acheter chez le marchand, revendre à l'HV", fmt("Gain net après commission et dépôts perdus attendus : %s.", money(d.net)),
+    tooltip = { "Acheter chez le marchand, revendre à l'HV", fmt("Revente à l'HV : %s le lot. Gain net après commission et dépôts perdus attendus : %s.", money(d.sellUnit * d.lot), money(d.net)),
       fmt("Ventes mesurées sur tes scans : %s par jour ; prix vus il y a %d h.", dec(n0(d.sold)), floor(n0(d.ageH) + 0.5)),
       "Un clic = un lot acheté. Probable, pas sûr : la revente à l'HV n'est jamais garantie." } })
 end
@@ -1973,12 +1989,16 @@ function M:OnEnable()
     end)
   end
   -- gardien des sacs : ce que TU as acheté pour revendre est « en trop » pour toi (les autres gardiens gardent la main)
-  if T.Bags and T.Bags.RegisterKeeper then
+  -- (5.2 INTEG) inscrit UNE fois et gardé pendant le sommeil du profil « sur » (sinon chaque visite chez un marchand
+  -- relançait deux fois l'avis des Sacs sur tout le sac) : il répond tant que le bureau n'est pas COUPÉ
+  if T.Bags and T.Bags.RegisterKeeper and not M._keeper then
+    M._keeper = true
     pcall(T.Bags.RegisterKeeper, "ahdesk", function(id)
       local ch = M.char
-      local o = M._active and ch and ch.open[id]
+      local on = M.db and M.db.enabled ~= false
+      local o = on and ch and ch.open[id]
       if o and n0(o.n) > 0 then return 0, "acheté pour revendre" end
-      local r = M._active and ch and type(ch.repost) == "table" and ch.repost[id]
+      local r = on and ch and type(ch.repost) == "table" and ch.repost[id]
       if r and now() - n0(r.t) < 14 * 86400 then return 0, "ta vente annulée pour la reposter" end
       return nil
     end)
@@ -1991,7 +2011,10 @@ end
 function M:OnDisable()
   if M.frame then M.frame:Hide() end
   M.ahOpen, M.pend, M.search, M.build, M.pb, M.cb = false, nil, nil, nil, nil, nil
-  if T.Bags and T.Bags.UnregisterKeeper then pcall(T.Bags.UnregisterKeeper, "ahdesk") end
+  if T.Bags and T.Bags.UnregisterKeeper and M._keeper and not M._gateOff then   -- endormi (« sur ») : gardé
+    M._keeper = nil
+    pcall(T.Bags.UnregisterKeeper, "ahdesk")
+  end
   if T.Bags and T.Bags.Listen then pcall(T.Bags.Listen, "ahdesk", false) end
 end
 

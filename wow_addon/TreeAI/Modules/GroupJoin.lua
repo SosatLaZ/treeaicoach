@@ -59,7 +59,7 @@ local function pub(v)   -- valeur secrète (Forever, combat / verrou du chat) �
   return v
 end
 local function num(v) return tonumber(pub(v)) end
-local function now() return tonumber((call(GetTime))) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat() return (T.InCombat and T:InCombat()) and true or false end
 local function shortName(full) if type(full) ~= "string" or full == "" then return nil end return (full:gsub("%-.*$", "")) end
 local function q(s) return "« " .. tostring(s or "") .. " »" end

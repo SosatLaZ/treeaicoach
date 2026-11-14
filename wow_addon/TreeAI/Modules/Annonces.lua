@@ -153,9 +153,21 @@ function M.Whisper(who)
   return false
 end
 local listening = false
+--- (5.2 INTEG) en jeu ? test bon marché d'abord (donjon choisi, quête élite / de donjon au journal) : le détail des
+--- cibles (donjons de ton niveau, mots-clés) n'est construit que si oui — le flux du journal passe ici à chaque quête
+local function inPlay()
+  local Dg = T.modules and T.modules.Dungeon
+  if Dg and type(Dg.char) == "table" and Dg.char.planned then return true end
+  local Q = T.modules and T.modules.Quests
+  for _, q in ipairs(Q and type(Q.lastList) == "table" and Q.lastList or {}) do
+    if type(q) == "table" and (q.elite or q.dungeon or q.groupTag) then return true end
+  end
+  return false
+end
+M.InPlay = inPlay
 function M.UpdateListen()
   targetsC = nil
-  local want = M._active and cfg("lfg") and #targets() > 0
+  local want = M._active and cfg("lfg") and inPlay() and #targets() > 0
   if want and not listening then
     listening = true
     M:RegisterEvent("CHAT_MSG_CHANNEL", function(_, _, ...) M.OnChannel(...) end)
@@ -215,7 +227,6 @@ end
 
 function M:OnEnable()
   if T.OnQuestLog then T:OnQuestLog(M, function() M.UpdateListen() end) end
-  M:RegisterEvent("GROUP_ROSTER_UPDATE", function() M.UpdateListen() end)
   M:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST", function() pcall(M.ReadCalendar) end)
   M:RegisterEvent("PLAYER_ENTERING_WORLD", function(_, _, login, reload) if login or reload then T:After(8, M.OpenCalendarOnce) end end)
   T:After(1, M.UpdateListen)

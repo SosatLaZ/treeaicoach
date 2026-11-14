@@ -73,8 +73,9 @@ def test_default_profile_lists():
     body = re.sub(r"--[^\n]*", "", m.group(1))
     for name in ("Hunter", "Talents", "PathLearn"):
         assert re.search(r"\b%s = true" % name, body), name
-    assert not re.search(r"\bStats = true", body), "Stats measured over the budgets: not in the default"
-    assert re.search(r"Hunter = 5, Talents = 5, PathLearn = 5", CORE) and "TreeAI.SAFE_V = 5" in CORE
+    # (5.2 INTEG) Stats joins the default in its LIGHT part only (kill XP, drops: events, no ticker) — SAFE_V 6
+    assert re.search(r"\bStats = true", body) and re.search(r"Hunter = 5, Talents = 5, PathLearn = 5", CORE)
+    assert "TreeAI.SAFE_V = 6" in CORE
     toc = (ADDON / "TreeAI.toc").read_text(encoding="utf-8")
     for gone in ("Watch", "Horizon", "Radar", "QuickFight", "Quick", "MinimapPins", "Region"):
         assert "Modules\\%s.lua" % gone not in toc and not (ADDON / "Modules" / (gone + ".lua")).exists(), gone

@@ -34,7 +34,7 @@ local function tryPass(ok, a, ...) if ok then return a, ... end local sw = _G.Tr
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return tryPass(pcall(fn, ...)) end
 local function G(name) return rawget(_G, name) end
 local function C(ns, fn) local t = G(ns) return type(t) == "table" and t[fn] or nil end
-local function now() return tonumber(try(G("GetTime"))) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local cut = T.Cut   -- (4.0) Core : n caractères UTF-8, jamais une lettre accentuée coupée
 local function myLevel() return tonumber(_ns((try(G("UnitLevel"), "player")))) or 1 end
 local function groupSize() return max(1, tonumber(_ns((try(G("GetNumGroupMembers"))))) or 0) end

@@ -51,6 +51,8 @@ return function(M, ctx)
   ctx.check(#M.output == before, "aucun conseil écrit dans le chat")
 
   -- SetTabLines : lignes cliquables, routage, sources multiples
+  -- (5.2 INTEG) profil « sur » : l'HV (module Auction) ne tourne qu'HV ouverte
+  if M.SetAuctionHouse then M.SetAuctionHouse(true) M.Advance(1, 0.05) end
   local clicked
   T:SetTabLines("hv", { { text = "Affaire A", prio = 2, onClick = function(e) clicked = e.text end, tooltip = "aide" },
     { text = "Affaire B" } }, "Auction")

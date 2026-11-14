@@ -7,11 +7,11 @@ return function(M, ctx)
   M.Advance(5, 0.5)
   local db = TreeAIDB
   check(T:ModuleProfile() == "sur", "still the default profile")
-  check(db.safeV == T.SAFE_V and T.SAFE_V == 5, "migration 5 done once (safeV " .. tostring(db.safeV) .. ")")
+  check(db.safeV == T.SAFE_V and T.SAFE_V == 6, "migrations 5 and 6 done once (safeV " .. tostring(db.safeV) .. ")")
   check(T.modules.Hunter._active and T.modules.PathLearn._active, "Hunter and PathLearn switched on by the migration")
   check(T.modules.Hunter.db.ammoWarn == 400, "his own Hunter setting kept")
   check(not T.modules.Talents._active and db.modChoice.Talents == false, "Talents: he switched it off himself — stays off")
-  check(not T.modules.Stats._active, "Stats is not part of the default: untouched")
+  check(T.modules.Stats._active and T.Stats.Light(), "(5.2) Stats joins the default in its light part (SAFE_V 6)")
   check(db.gone51 == true and db.modules.Watch == nil and db.modules.Radar == nil, "removed modules: account settings wiped")
   local c = db.chars["Testeur-Royaume-Test"]
   check(c and c.moduleSettings.Horizon == nil and c.modules.Radar == nil, "removed modules: per-character settings wiped")

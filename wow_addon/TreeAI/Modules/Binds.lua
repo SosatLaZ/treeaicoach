@@ -37,7 +37,7 @@ local function inCombat()
   if G.InCombatLockdown then return try(G.InCombatLockdown) and true or false end
   return false
 end
-local function now() return try(G.GetTime) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function after(sec, fn)
   if T.After then T:After(sec, fn) elseif G.C_Timer and G.C_Timer.After then G.C_Timer.After(sec, fn) else fn() end
 end

@@ -65,7 +65,7 @@ local function try(fn, ...)
   local sw = _G.TreeAI and _G.TreeAI.Swallow if sw then sw(a, "Todo") end   -- (5.1 CLEAN, B9) compté
   return nil
 end
-local function now() return try(_G.GetTime) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local cut = T.Cut   -- (4.0) Core : n caractères UTF-8 (« … » compris), jamais une lettre accentuée coupée
 local function low(s) return tostring(s or ""):lower() end
 local function opt(k, def) local v = M.db and M.db[k] if v == nil then return def end return v end

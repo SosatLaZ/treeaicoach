@@ -51,7 +51,7 @@ local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local function g(name) return rawget(_G, name) end
 local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and _G.TreeAI.Swallow if sw then sw((...), "Pro") end return nil end
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
-local function now() return try(g("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function epoch() local f = g("time") or (g("os") and g("os").time) return (f and f()) or 0 end
 local function secret(v) local f = g("issecretvalue") return type(f) == "function" and f(v) and true or false end
 local function opt(k) return M.db and M.db[k] ~= false end

@@ -2822,13 +2822,21 @@ TreeAI.SAFE_MODULES = TreeAI.SAFE_MODULES or {
   -- plafonds inchangés (890, cœur 370). Stats (XP/h, or/h mesurés) reste en « Complet » : +18 à +25 de plus
   -- (898-903, cœur 382-385), au-delà des deux plafonds.
   Hunter = true, Talents = true, PathLearn = true,
+  -- (5.2 INTEG) à la demande (SAFE_DEMAND) : allumés mais ENDORMIS tant que leur condition manque — aucun événement,
+  -- aucun minuteur au repos. HV / bureau d'achat-revente : HV, marchand ou boîte aux lettres ouverts ; zones chaudes
+  -- JcJ : marqué JcJ (ou mode guerre). Stats : la part « événements seulement » (XP par monstre, taux de drop).
+  -- Annonces : n'écoute les canaux que si un donjon / une quête élite est en jeu (son propre interrupteur).
+  Auction = true, AHDesk = true, PvPZones = true, Stats = true, Annonces = true,
 }
+-- (5.2 INTEG) profil « sur » : module → condition (même mécanique que les conditions du profil Léger)
+TreeAI.SAFE_DEMAND = { Auction = "trade", AHDesk = "trade", PvPZones = "pvp" }
 -- (4.0.1) entrés dans le mode sûr après la 4.0 : allumés une fois chez les joueurs en mode sûr (voir _ApplyProfileOnce)
 -- (4.1) Prof + CityRun : allumés une fois (SAFE_V 4) chez les joueurs en mode sûr, sauf s'ils les ont coupés eux-mêmes
 -- (5.1) Hunter + Talents + PathLearn : allumés une fois (SAFE_V 5), même règle (jamais ce qu'il a coupé lui-même)
+-- (5.2) HV + bureau, zones chaudes JcJ (à la demande), Stats (part légère), Annonces : allumés une fois (SAFE_V 6), même règle
 TreeAI.SAFE_ADDED = { ZonePlan = 1, PathDraw = 1, Highlight = 1, Prof = 4, CityRun = 4, Group = 4,
-  Hunter = 5, Talents = 5, PathLearn = 5 }
-TreeAI.SAFE_V = 5
+  Hunter = 5, Talents = 5, PathLearn = 5, Auction = 6, AHDesk = 6, PvPZones = 6, Stats = 6, Annonces = 6 }
+TreeAI.SAFE_V = 6
 -- (4.0.5 / 4.1) Suivi TreeAI, bande d'horizon, radar, barres de combat et de quête, points de minimap en plus, quêtes
 -- par région : coupés chez tout le monde depuis la 4.1, RETIRÉS en 5.1 (5 703 lignes). Leurs réglages enregistrés
 -- sont effacés une fois (_ApplyProfileOnce) ; plus rien ne les lit.
@@ -2877,7 +2885,7 @@ TreeAI.MODULE_INFO = TreeAI.MODULE_INFO or {
   Inventory = { lite = false, desc = "Inventaire : sacs, réparation, vente des gris, nourriture" },
   Bags = { lite = true, desc = "Sacs : quoi garder, vendre, mettre à l'HV ou à la banque ; ce qu'il te manque" },   -- (5.0 BAGS)
   Classes = { lite = false, combat = true, desc = "Conseils de classe (autres classes)" },
-  Stats = { lite = true, desc = "Statistiques mesurées : XP/h et or/h (avec leur durée de mesure), kills, drops" },
+  Stats = { lite = true, liteParts = true, desc = "Statistiques mesurées : XP par monstre, taux de drop (profil Simple : rien d'autre) ; XP/h et or/h en Complet" },
   Route = { lite = true, desc = "Itinéraire le plus rapide entre les étapes" },
   PathDraw = { lite = true, desc = "Chemin de l'itinéraire dessiné sur la carte et la minimap" },
   Finder = { lite = true, desc = "Chercher : meilleur familier à apprivoiser, rares, équipement, maîtres, vols" },
@@ -2914,7 +2922,13 @@ end
 --- profil léger actif ? (les modules allumés y font le minimum : pas de scans en fond)
 function TreeAI:Lite() return self:ModuleProfile() == "essentiel" end
 
-local ahOpen = false
+-- fenêtres ouvertes (HV, marchand, courrier) ; (5.2 INTEG) GS.pvp() : des joueurs peuvent t'attaquer ? (JcJ, mode guerre)
+local GS = { ah = false, shop = false, mail = false }
+function GS.pvp()   -- lectures simples (jamais d'erreur) : pas de pcall
+  local P, f = _G.C_PvP, _G.UnitIsPVP
+  if type(P) == "table" and type(P.IsWarModeActive) == "function" and pub(P.IsWarModeActive()) then return true end
+  return (f and pub(f("player"))) and true or false
+end
 local function gateOpen(gate)
   if gate == "group" then
     if try(_G.IsInGroup) then return true end
@@ -2924,7 +2938,11 @@ local function gateOpen(gate)
     local inst, kind = try(_G.IsInInstance)
     return (inst and kind ~= "none") and true or false
   elseif gate == "ah" then
-    return ahOpen
+    return GS.ah
+  elseif gate == "trade" then   -- (5.2 INTEG) HV, marchand ou courrier ouverts
+    return GS.ah or GS.shop or GS.mail
+  elseif gate == "pvp" then
+    return GS.pvp()
   end
   return true
 end
@@ -2933,11 +2951,13 @@ TreeAI._GateOpen = gateOpen
 --- (ré)évalue les conditions : ouvre / ferme les modules concernés ; `event` rejoué au module qui se réveille
 function TreeAI:_EvalGates(event, ...)
   local lite = self:Lite()
+  local demand = (not lite) and self:ModuleProfile() == "sur" and self.SAFE_DEMAND or nil
   local changed = false
   for _, n in ipairs(self.moduleOrder) do
     local mod = self.modules[n]
     local info = self.MODULE_INFO[n]
-    local off = (lite and info and info.gate and not gateOpen(info.gate)) and true or nil
+    local gate = (lite and info and info.gate) or (demand and demand[n])
+    local off = (gate and not gateOpen(gate)) and true or nil
     if off ~= mod._gateOff then
       changed = true
       mod._gateOff = off
@@ -2945,15 +2965,21 @@ function TreeAI:_EvalGates(event, ...)
         if off then
           moduleDisable(mod)
         else
-          moduleEnable(mod)
-          local h = event and mod._active and handlers[event] and handlers[event][mod]
-          if h then runAs(mod, h, mod, event, ...) end
+          -- (5.2 INTEG) un module réveillé par image (HV ouverte : l'HV puis son bureau, chacun dans sa tranche)
+          local a, b = ...
+          self:Spread(nil, self._GateWake, mod, event, a, b, "core:réveil")
         end
       end
     end
   end
-  if changed and self._modulesStarted then self:_BuildModulesTab() end
+  if changed and self._modulesStarted then self:Spread(nil, self._BuildModulesTab, self) end
   return changed
+end
+function TreeAI._GateWake(mod, event, a, b)
+  if mod._gateOff or mod._active then return end   -- refermé entre-temps / déjà réveillé
+  moduleEnable(mod)
+  local h = event and mod._active and handlers[event] and handlers[event][mod]
+  if h then runAs(mod, h, mod, event, a, b) end
 end
 
 --- « essentiel » | « tout » : pose l'état de chaque module (sans /reload)
@@ -3215,19 +3241,28 @@ do  -- conditions des modules (groupe / instance / HV) : réévaluées après co
   for _, ev in ipairs({ "GROUP_ROSTER_UPDATE", "PARTY_MEMBERS_CHANGED", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do
     TreeAI:RegisterEvent(ev, gateOwner, function(_, event, ...) later(event, ...) end)
   end
-  TreeAI:RegisterEvent("AUCTION_HOUSE_SHOW", gateOwner, function(_, event, ...) ahOpen = true; later(event, ...) end)
-  TreeAI:RegisterEvent("AUCTION_HOUSE_CLOSED", gateOwner, function(_, event) ahOpen = false; later(nil) end)
+  TreeAI:RegisterEvent("AUCTION_HOUSE_SHOW", gateOwner, function(_, event, ...) GS.ah = true; later(event, ...) end)
+  TreeAI:RegisterEvent("AUCTION_HOUSE_CLOSED", gateOwner, function() GS.ah = false; later(nil) end)
+  -- (5.2 INTEG) à la demande en profil « sur » : marchand / courrier (bureau d'achat-revente), drapeau JcJ (zones chaudes)
+  TreeAI:RegisterEvent("MERCHANT_SHOW", gateOwner, function(_, event, ...) GS.shop = true; later(event, ...) end)
+  TreeAI:RegisterEvent("MERCHANT_CLOSED", gateOwner, function() GS.shop = false; later(nil) end)
+  TreeAI:RegisterEvent("MAIL_SHOW", gateOwner, function(_, event, ...) GS.mail = true; later(event, ...) end)
+  TreeAI:RegisterEvent("MAIL_CLOSED", gateOwner, function() GS.mail = false; later(nil) end)
+  local pvpWas
+  local function pvpEdge()   -- réévalué seulement quand le drapeau change vraiment (l'événement vaut aussi pour l'absence…)
+    local on = GS.pvp()
+    if on ~= pvpWas then pvpWas = on; later(nil) end
+  end
+  TreeAI:RegisterEvent("PLAYER_FLAGS_CHANGED", gateOwner, function(_, _, unit) if unit == nil or unit == "player" then pvpEdge() end end)
+  TreeAI:RegisterEvent("WAR_MODE_STATUS_UPDATE", gateOwner, pvpEdge)
 end
 
 ---------------------------------------------------------------------------
 -- Combat helpers
 ---------------------------------------------------------------------------
-function TreeAI:InCombat()
-  if _G.InCombatLockdown then
-    local ok, v = pcall(_G.InCombatLockdown)
-    return ok and v and true or false
-  end
-  return false
+function TreeAI:InCombat()   -- (5.2 INTEG) appelée partout, souvent : lecture directe (InCombatLockdown ne lève jamais)
+  local f = _G.InCombatLockdown
+  return (f and f()) and true or false
 end
 
 --- TAINT : un cadre « protégé » (modèle sécurisé, cadre Blizzard protégé comme TargetFrame / boutons d'action,
@@ -4073,10 +4108,24 @@ function TreeAI:DataGen() return dataGen end
 -- (4.4 SMART) un rendu ne vide plus le cache des onglets : seuls un vrai changement (MarkDirty, conseil expiré) ou
 -- l'échéance du prochain conseil le renouvellent (avant : tous les onglets recalculés à chaque rendu, pastilles comprises)
 function TreeAI:_PanelRendered() renderedGen = panelGen end
+-- (5.2 INTEG) appelée chaque seconde, panneau ouvert : la plus proche échéance est gardée tant que la liste ne change
+-- pas (un conseil redit à l'identique ne fait que repousser la sienne : la valeur gardée reste un minorant) ; on ne
+-- reparcourt tout que quand elle est atteinte (avant : un parcours de tous les conseils à chaque seconde)
+TreeAI._expMemo = { gen = -1, at = math.huge }
 function TreeAI:PanelDirty()
   if panelGen ~= renderedGen then return true end
-  local t = now()
-  for _, e in pairs(suggestions) do if e.expires and e.expires <= t then return true end end
+  local t, expMemo = now(), TreeAI._expMemo
+  local gen = TreeAI._sugGen or 0
+  if expMemo.gen == gen and t < expMemo.at then return false end
+  local m = math.huge
+  for _, e in pairs(suggestions) do
+    local x = e.expires
+    if x then
+      if x <= t then return true end
+      if x < m then m = x end
+    end
+  end
+  expMemo.gen, expMemo.at = gen, m
   return false
 end
 

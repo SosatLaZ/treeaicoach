@@ -348,13 +348,43 @@ local function storeKill(k, base)
   if n > 120 then c.kxp = {} end
 end
 --- un kill (Detect) : apparié au gain d'XP qui le suit ou le précède (≤ 1,5 s)
+--- (5.2 INTEG) part légère : le monstre tué est presque toujours ta cible (morte) — son niveau et son rang se lisent
+--- sur elle (sans secret), au lieu d'écouter chaque changement de cible
+local function deadTarget(name)
+  if not try(g("UnitExists"), "target") or try(g("UnitIsPlayer"), "target") then return nil end
+  local dead = try(g("UnitIsDead"), "target")
+  local tn = str(try(g("UnitName"), "target"))
+  if not ((dead and not secret(dead)) or (tn and type(name) == "string" and tn:lower() == name:lower())) then return nil end
+  local lv = num(try(g("UnitLevel"), "target"))
+  if not lv or lv <= 0 then return nil end
+  return { l = lv, e = ELITE[str(try(g("UnitClassification"), "target")) or ""] or false }
+end
 function M.OnKillXP(name)
   if now() - turnInAt < 3 then return end
   local f = type(name) == "string" and foes[name:lower()] or nil
+  if not f and M.light then f = deadTarget(name) end
   local my = num(try(g("UnitLevel"), "player"))
   local k = { t = now(), l = f and f.l, e = f and f.e, my = my, g = groupSize() }
   if not (k.l and my) then pendKill = nil return end
   if pendGain and k.t - pendGain.t <= 1.5 then storeKill(k, pendGain.base) pendGain = nil else pendKill = k end
+end
+--- (5.2 INTEG) part légère : l'XP d'un kill lue dans SON message (« X meurt, vous gagnez 390 points d'expérience.
+--- (+195 exp. bonus reposé) ») : total moins le bonus de repos = la base ; aucun écouteur d'UnitXP. -> base ou nil
+function M.MsgXP(msg)
+  if type(msg) ~= "string" or secret(msg) then return nil end
+  local total = tonumber(msg:match("gagnez (%d+)") or msg:match("gain (%d+)"))
+  if not total or total <= 0 then return nil end
+  local bonus = tonumber(msg:match("%(%+(%d+)")) or 0
+  return math.max(0, total - bonus), total
+end
+function M.LightKill(name, msg)
+  local base, total = M.MsgXP(msg)
+  if not base then return end
+  local f = type(name) == "string" and foes[name:lower()] or nil
+  if not f then f = deadTarget(name) end
+  local my = num(try(g("UnitLevel"), "player"))
+  if f and f.l and my and base > 0 then storeKill({ l = f.l, e = f.e, my = my, g = groupSize() }, base) end
+  M._lightXP = total
 end
 function M.OnXPMsg()
   if now() - turnInAt < 3 then return end   -- XP d'une quête rendue, pas un kill
@@ -408,6 +438,7 @@ function M.UnitTipLine(unit)
   if not try(g("UnitCanAttack"), "player", unit) then return nil end
   local lv = num(try(g("UnitLevel"), unit))
   if not lv or lv <= 0 then return nil end
+  if M.light then M.NoteFoe(unit) end
   local grp = groupSize()
   local xp, n = M.KillXP(lv, ELITE[str(try(g("UnitClassification"), unit)) or ""], grp)
   if not xp then return nil end
@@ -454,6 +485,11 @@ local function cellRec(c, key, create)
   end
   return e
 end
+-- (5.2 INTEG) part légère (profil « sur », sans la minuterie de 60 s) : le temps passé dans une case = l'écart entre
+-- deux kills dans cette case (≤ 90 s, au-delà tu faisais autre chose) ; l'XP = celle du message du kill (repos compris)
+local GAP_MAX = 90
+local lk = { key = nil, at = -1e9 }
+M._lk = lk
 function M.GridKill(name)
   local c = C()
   if not (c and learning()) then return end
@@ -461,7 +497,14 @@ function M.GridKill(name)
   if not key then return end
   local e = cellRec(c, key, true)
   local f = type(name) == "string" and foes[name:lower()] or nil
+  if M.light then
+    local t = now()
+    if lk.key == key and t > lk.at and t - lk.at <= GAP_MAX then e.s = floor((e.s or 0) + (t - lk.at) + 0.5) end
+    lk.key, lk.at = key, t
+    if M._lightXP then e.x = (e.x or 0) + M._lightXP M._lightXP = nil end
+  end
   e.n = e.n + 1
+  if not f and M.light then f = deadTarget(name) end
   if f and f.l then e.l = e.l + f.l else e.l = e.l + (num(try(g("UnitLevel"), "player")) or 0) end
   e.z = T.Cut(str(try(g("GetSubZoneText"))) or str(try(g("GetRealZoneText"))) or "?", 30, "")
   local Geo = T.Geo
@@ -1501,8 +1544,43 @@ function M.Refresh(force)
 end
 
 -- ------------------------------------------------------------------ cycle de vie
+-- (5.2 INTEG) profil « sur » : la part LÉGÈRE seulement — ce qu'il faut pour l'XP par monstre (infobulle, « encore N
+-- comme lui »), les taux de drop (Forever : corps ciblé / survolé) et les coins de farm (temps = écarts entre tes kills
+-- dans la même case). Quatre événements rares (gain d'XP, butin ouvert, quête rendue, changement de cible) + le kill de
+-- Detect ; aucun minuteur, rien au repos. La page Stats se calcule à l'ouverture (/tai stats). Le reste (fiche, XP/h,
+-- or/h, trajets, repos, morts…) en « Complet ».
+local unKill
+function M.Light() return M.light and true or false end
+local function enableLight()
+  M.light = true
+  M:RegisterEvent("LOOT_OPENED", function() M.OnLoot() end)
+  if T.OnUnitTip then T:OnUnitTip(M, function(_, unit) return M.UnitTipLine(unit) end) end
+  local D = T.Detect
+  if not unKill and type(D) == "table" and type(D.OnChange) == "function" then
+    unKill = D.OnChange(function(kind, data)   -- direct (pas de message du cœur) ; désinscrit à l'arrêt
+      if kind ~= "kill" or not M._active then return end
+      local name = type(data) == "table" and data.name or nil
+      M.LightKill(name, data.msg)
+      M.GridKill(name)
+      -- la page : refaite seulement si elle est ouverte (au plus toutes les 10 s) ; sinon rien (elle l'est à l'ouverture)
+      if T.GetActiveTab and T:GetActiveTab() == TAB then M.Refresh() end
+    end)
+  end
+  if T.After then T:After(30, function() if M._active and M.light then pcall(M.Refresh, true) end end) end
+  if T.RegisterSlash then
+    T:RegisterSlash("stats", function()
+      M.Refresh(true)
+      local W = T.WindowOn and T.WindowOn()
+      if W and type(W.Close) == "function" then pcall(W.Close) end
+      if T.SelectTab then pcall(T.SelectTab, T, TAB) end
+      if T.Show then pcall(T.Show, T) end
+    end, "stats : tes stats mesurées (XP par monstre, drops, coin de farm) + export pour TreeAI")
+  end
+end
 function M:OnEnable()
   if T.TAB_OWNER then T.TAB_OWNER[TAB] = "Stats" end
+  M.light = nil
+  if T.ModuleProfile and T:ModuleProfile() == "sur" then return enableLight() end
   lastMoney = num(try(g("GetMoney")))
   lastXP, lastXPMax = num(try(g("UnitXP"), "player")), num(try(g("UnitXPMax"), "player"))
   lastTick = now()
@@ -1561,6 +1639,7 @@ function M:OnEnable()
 end
 
 function M:OnDisable()
+  if unKill then pcall(unKill) unKill = nil end
   if M.ticker and M.ticker.Cancel then M.ticker:Cancel() end
   M.ticker, fight = nil, nil
   if T.SetTabLines and T.tabs and T.tabs[TAB] then pcall(T.SetTabLines, T, TAB, {}, "Stats") end

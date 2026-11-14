@@ -47,7 +47,7 @@ local function api(name) return rawget(G, name) end
 local function secret(v) local f = api("issecretvalue") return type(f) == "function" and try(f, v) and true or false end
 local function sv(v) if v == nil or secret(v) then return nil end return v end
 local function call(name, ...) local f = api(name) if type(f) == "function" then return try(f, ...) end end
-local function now() return try(api("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function opt(k) return M.db and M.db[k] ~= false end
 local function inCombat() return try(api("InCombatLockdown")) and true or false end
 local function clamp(v, a, b) if v < a then return a elseif v > b then return b end return v end

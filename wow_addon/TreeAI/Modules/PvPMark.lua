@@ -38,7 +38,7 @@ local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and 
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
 local function api(name) return rawget(G, name) end
 local function call(name, ...) local f = api(name) if type(f) == "function" then return try(f, ...) end end
-local function now() return try(api("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 local function opt(k) return not (PM.db and PM.db[k] == false) end
 local function inCombat() return (T.InCombat and T:InCombat()) and true or false end

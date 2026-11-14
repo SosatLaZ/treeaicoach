@@ -18,7 +18,8 @@ return function(M, ctx)
   for _, n in ipairs({ "Hunter", "Talents", "PathLearn" }) do
     check(T.SAFE_MODULES[n] and T.modules[n] and T.modules[n]._active, n .. " is on in the default profile")
   end
-  check(not (T.modules.Stats and T.modules.Stats._active), "Stats stays in « Complet » (measured: over the budgets)")
+  -- (5.2 INTEG) Stats: only its light part in the default (kill XP, drops — events, no ticker)
+  check(T.modules.Stats and T.modules.Stats._active and T.Stats.Light() and not T.Stats.ticker, "Stats: light part only (no ticker)")
   for _, n in ipairs(T.GONE_MODULES or {}) do
     check(T.modules[n] == nil and not T.MODULE_INFO[n] and not T.SAFE_MODULES[n], n .. " is gone (code, info, profile)")
   end

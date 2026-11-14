@@ -540,11 +540,17 @@ return function(M, ctx)
     end
     local L = TreeAIDB.learn and TreeAIDB.learn.drops and TreeAIDB.learn.drops[PAW]
     check(L and L.n == 6 and L.k == 3, "« sur » : Export apprend le taux de la Patte (3 sur 6) : " .. tostring(L and L.n))
-    -- les nouveautés lourdes restent en « Complet » (budget « sur » inchangé) : coupées, et rien ne casse
-    for _, n in ipairs({ "Annonces", "PvPZones", "Stats", "AHDesk" }) do
+    -- (5.2 INTEG) à la demande en « sur » : HV + bureau (HV / marchand / courrier ouverts), zones chaudes (marqué JcJ)
+    -- endormis tant que leur condition manque ; Stats en part légère ; Annonces allumé mais sourd (rien en jeu)
+    M.player.pvp = false
+    M.FireEvent("PLAYER_FLAGS_CHANGED", "player")
+    M.Advance(1, 0.1)
+    for _, n in ipairs({ "Auction", "AHDesk", "PvPZones" }) do
       local m = T.modules[n]
-      check(m and not m._active, n .. " coupé en « sur » (bêta, un clic dans Plus → Modules)")
+      check(m and not m._active and m._gateOff, n .. " endormi en « sur » (condition absente)")
     end
+    check(T.modules.Stats._active and T.Stats.Light(), "Stats : part légère en « sur »")
+    check(T.modules.Annonces._active and not T.Annonces.Listening(), "Annonces allumé, canaux pas écoutés (rien en jeu)")
     M.loot, M.target = nil, { exists = false }
   end
 

@@ -375,7 +375,7 @@ end
 -- dans le jeu) : chaque onglet de plus se recalcule à chaque rendu du panneau
 -- (5.2 EDGE-A) voyant de portée, bêtes qui t'apprennent un rang, fuyards appris, écurie lue : allumés pour le chasseur
 local DEFAULTS = { enabled = true, bar = false, pullTips = false, trapBar = false, fdTimer = false, fleeAlert = false,
-  ammoWarn = 200, tab = false, rangeLight = true, beastTip = true, fleeLearn = true, stablePlan = true }
+  ammoWarn = 200, tab = false, rangeLight = true, beastTip = true, fleeLearn = true, stablePlan = true, huntTrack = true, buffEnd = true }
 local settingsDone
 local function settings()
   local d = type(M.db) == "table" and M.db or nil
@@ -1253,6 +1253,7 @@ end
 -- infobulle d'une unité (crochet unique du cœur, réponse gardée 3 s, hors combat) : bête qui t'apprend un rang + fuyard
 function M.UnitTip(unit, guid)
   if not M.enabled then return nil end
+  if opt("huntTrack") then M.LearnType(unit, guid) end
   local lines, r, g, b = {}, 0.6, 0.85, 1
   if opt("beastTip") then
     local npc, fid = tameable(unit, guid)
@@ -1305,6 +1306,7 @@ function M.UpdateBadge(unit)
   end
   local guid = UnitGUID and _ns(UnitGUID(unit))
   local paw, flee = false, nil
+  if opt("huntTrack") then M.LearnType(unit, guid) end
   if opt("beastTip") then
     local npc, fid = tameable(unit, guid)
     if fid then
@@ -1778,6 +1780,170 @@ function M:Snapshot()
 end
 
 ---------------------------------------------------------------------------
+-- (5.2 INTEG) pistage conseillé (venu d'Avantages, où il n'existait qu'en « Complet ») : tes objectifs « à tuer » sont
+-- surtout du même type (appris sur ta cible, le survol, les barres de nom, hors combat) → un clic active le pistage
+-- correspondant. Et les bêtes quand la boussole vise une bête à apprivoiser (Chercher) ou un rare connu comme bête.
+-- Aucun événement de plus : la cible, l'infobulle et les barres de nom passent déjà par ce module ; le conseil se
+-- recalcule au tour de 30 s hors combat (2 min immobile).
+---------------------------------------------------------------------------
+local HUNT_TRACK = { ["bête"] = 1494, beast = 1494, ["humanoïde"] = 19883, humanoid = 19883, ["mort-vivant"] = 19884,
+  undead = 19884, ["élémentaire"] = 19880, elemental = 19880, ["démon"] = 19878, demon = 19878, ["géant"] = 19882,
+  giant = 19882, ["draconien"] = 19879, dragonkin = 19879 }
+local HUNT_FR = { [1494] = { "Pistage des bêtes", "des bêtes" }, [19883] = { "Pistage des humanoïdes", "des humanoïdes" },
+  [19884] = { "Pistage des morts-vivants", "des morts-vivants" }, [19880] = { "Pistage des élémentaires", "des élémentaires" },
+  [19878] = { "Pistage des démons", "des démons" }, [19882] = { "Pistage des géants", "des géants" },
+  [19879] = { "Pistage des draconiens", "des draconiens" } }
+M.HUNT_TRACK = HUNT_TRACK
+local CTYPE_CAP = 800
+local ctypeN, byName
+--- type de créature appris : TreeAIDB.learn.ctype[n° de PNJ] = { t = type (minuscules), n = nom }
+function M.LearnType(unit, guid)
+  if not opt("huntTrack") or inCombat() or (UnitIsPlayer and UnitIsPlayer(unit)) then return end
+  local npc = npcOf(guid or (UnitGUID and _ns(UnitGUID(unit))))
+  local ct = npc and UnitCreatureType and _ns(UnitCreatureType(unit))
+  if type(ct) ~= "string" then return end
+  ct = ct:lower()
+  if not HUNT_TRACK[ct] then return end
+  local L = learnDB("ctype")
+  if not L then return end
+  local e = L[npc]
+  if type(e) == "table" and e.t == ct then return end
+  if not ctypeN then ctypeN = 0 for _ in pairs(L) do ctypeN = ctypeN + 1 end end
+  if e == nil then
+    if ctypeN >= CTYPE_CAP then return end
+    ctypeN = ctypeN + 1
+  end
+  local nm = UnitName and _ns(UnitName(unit))
+  L[npc] = { t = ct, n = type(nm) == "string" and (TreeAI.Cut and TreeAI.Cut(nm, 40, "") or nm) or nil }
+  byName = nil
+  M._ctypeGen = (M._ctypeGen or 0) + 1
+end
+local function typeOfName(name)
+  if type(name) ~= "string" then return nil end
+  if not byName then
+    byName = {}
+    for _, e in pairs(learnDB("ctype") or {}) do if type(e) == "table" and e.n then byName[e.n] = e.t end end
+  end
+  return byName[name]
+end
+M.TypeOfName = typeOfName
+local function objName(o)
+  local s = TreeAI.ObjectiveName and TreeAI.ObjectiveName(o) or tostring(o or "")
+  s = s:gsub("%s+tuée?s?$", ""):gsub("%s+slain$", ""):gsub("%s+killed$", "")
+  return s
+end
+local function questCreatures(id)
+  local Q = TreeAI.modules and TreeAI.modules.Quests
+  local db = Q and Q.QuestieDB and Q.QuestieDB()
+  if not (db and db.QueryQuestSingle) then return nil end
+  local ok, qo = pcall(db.QueryQuestSingle, id, "objectives")
+  return ok and type(qo) == "table" and type(qo[1]) == "table" and qo[1] or nil
+end
+--- types des objectifs « à tuer » non finis (n° de PNJ par QuestieDB, sinon le nom) → { [type] = n }, nombre lu
+--- (gardé tant que le journal et les types appris ne changent pas : le tour de 30 s ne relit rien pour rien)
+local otMemo = {}
+function M.ObjectiveTypes()
+  local Q = TreeAI.modules and TreeAI.modules.Quests
+  local key = tostring(Q and Q.lastList) .. ":" .. tostring(TreeAI._questGen) .. ":" .. tostring(M._ctypeGen or 0)
+  if otMemo.key == key then return otMemo.count, otMemo.read end
+  local count, read = M.ObjectiveTypesRaw()
+  otMemo.key, otMemo.count, otMemo.read = key, count, read
+  return count, read
+end
+function M.ObjectiveTypesRaw()
+  local L = learnDB("ctype") or {}
+  local Q = TreeAI.modules and TreeAI.modules.Quests
+  local count, read = {}, 0
+  for _, q in ipairs(Q and type(Q.lastList) == "table" and Q.lastList or {}) do
+    if type(q) == "table" and not q.complete then
+      local creatures
+      for i, o in ipairs(q.obj or {}) do
+        if not o.finished and o.name and o.t ~= "i" and o.t ~= "o" then
+          if creatures == nil then creatures = (q.id and questCreatures(q.id)) or false end
+          local t
+          for _, c in ipairs(creatures or {}) do
+            local id = type(c) == "table" and tonumber(c[1]) or tonumber(c)
+            if id and type(L[id]) == "table" then t = L[id].t break end
+          end
+          t = t or typeOfName(objName(o.name))
+          if t then count[t] = (count[t] or 0) + 1 read = read + 1 end
+        end
+        if i >= 10 then break end
+      end
+    end
+  end
+  return count, read
+end
+--- la boussole vise une bête : à apprivoiser (Chercher), ou un rare dont le type appris est « bête »
+local function compassBeast()
+  local Cm = TreeAI.Compass
+  local cur = Cm and Cm.Current and Cm.Current()
+  if type(cur) ~= "table" then return nil end
+  if cur.source == "tame" then return "la bête à apprivoiser" end
+  if cur.source == "rare" then
+    local nm = tostring(cur.name or cur.label or ""):gsub("^[^:]+:%s*", "")
+    if HUNT_TRACK[typeOfName(nm) or ""] == 1494 then return "le rare" end
+  end
+  return nil
+end
+function M.CheckHuntTrack()
+  if not (M.enabled and opt("huntTrack")) or inCombat() or (IsInInstance and IsInInstance()) then return clear("huntTrack") end
+  local id, why
+  local beast = compassBeast()
+  if beast then
+    id, why = 1494, "la boussole vise " .. beast
+  else
+    local count, read = M.ObjectiveTypes()
+    local best, bn = nil, 0
+    for t, n in pairs(count) do if n > bn or (n == bn and best and t < best) then best, bn = t, n end end
+    id = best and HUNT_TRACK[best]
+    if not id or bn < 2 or bn * 2 < read then return clear("huntTrack") end
+    why = (bn == read and ("tes %d objectifs"):format(bn) or ("%d de tes %d objectifs"):format(bn, read)) .. " sont " .. HUNT_FR[id][2]
+  end
+  if not knows(id) then return clear("huntTrack") end
+  local MM = _G.C_Minimap
+  if not (MM and MM.GetNumTrackingTypes and MM.GetTrackingInfo) then return clear("huntTrack") end
+  local idx
+  local ok, n = pcall(MM.GetNumTrackingTypes)
+  for i = 1, math.min(tonumber(ok and _ns(n)) or 0, 40) do
+    local ok2, info = pcall(MM.GetTrackingInfo, i)
+    if ok2 and type(info) == "table" and _ns(info.spellID) == id then
+      if _ns(info.active) then return clear("huntTrack") end
+      idx = i
+      break
+    end
+  end
+  if not idx then return clear("huntTrack") end
+  local A = API()
+  local label = (A and A.SpellName and A.SpellName(id)) or HUNT_FR[id][1]
+  suggest("huntTrack", ("Active « %s » (mini-carte) : %s"):format(TreeAI.Cut and TreeAI.Cut(tostring(label), 32, "") or tostring(label), why), 2, 900,
+    { ttl = beast and 45 or 120, sound = false, tooltip = { "Tes monstres de quête apparaissent en points sur la mini-carte.",
+      "Clic : le pistage s'active (un sort du chasseur, sur ton clic)." },
+      onClick = MM.SetTracking and function()
+        if TreeAI.UserAction then TreeAI:UserAction(function() MM.SetTracking(idx, true) end) end
+        clear("huntTrack")
+      end or nil })
+end
+
+-- (5.2 INTEG) buffs qui finissent avant le pull (5.2 EDGE-A : Combat, « Complet » seulement) : tu cibles un hostile
+-- hors combat et un de tes buffs LONGS (≥ 5 min : Bien nourri, élixir, parchemin…) finit dans moins d'une minute.
+-- Le moteur pur reste dans Combat (Fight.EndingBuff / BuffText) ; ici une lecture des auras au changement de cible.
+function M.CheckBuffs(fight)
+  if not (M.enabled and opt("buffEnd")) or fight or not (UnitExists and UnitExists("target"))
+      or not (UnitCanAttack and UnitCanAttack("player", "target")) or (UnitIsDead and UnitIsDead("target"))
+      or (UnitIsPlayer and UnitIsPlayer("target")) or (UnitAffectingCombat and _ns(UnitAffectingCombat("target"))) then
+    return clear("buffEnd")
+  end
+  local F, A = TreeAI.Fight, API()
+  if not (F and F.EndingBuff and F.BuffText and A and A.Auras) then return clear("buffEnd") end
+  local ok, list = pcall(A.Auras, "player", "HELPFUL")
+  local name, left = F.EndingBuff(ok and type(list) == "table" and list or {}, now())
+  if not name then return clear("buffEnd") end
+  suggest("buffEnd", F.BuffText(name, left), 2, 30, { ttl = math.max(5, math.floor(left)), sound = false,
+    tooltip = "Un buff long qui tombe en plein combat ne se remet pas : renouvelle-le avant d'engager." })
+end
+
+---------------------------------------------------------------------------
 -- Événements
 ---------------------------------------------------------------------------
 local frame
@@ -1811,7 +1977,7 @@ local function needOn(need)
   if need == "cast" then return (opt("bar") or opt("trapBar") or opt("fdTimer") or opt("pullTips") or (opt("beastTip") and not inCombat())) and true or false end
   -- (5.2 EDGE-A) déplacements : pour la barre de tir, ou EN COMBAT pour le voyant de portée (M.CombatEvents)
   if need == "move" then return (opt("bar") or (opt("rangeLight") and inCombat())) and true or false end
-  if need == "target" then return (opt("pullTips") or opt("rangeLight") or opt("stablePlan")) and true or false end
+  if need == "target" then return (opt("pullTips") or opt("rangeLight") or opt("stablePlan") or opt("huntTrack") or opt("buffEnd")) and true or false end
   if need == "flee" then return (opt("fleeAlert") or opt("fleeLearn")) and true or false end
   if need == "plan" then return (opt("stablePlan") and M.PlanActive and M.PlanActive()) and true or false end
   return opt(need) and true or false
@@ -1869,6 +2035,11 @@ function M:OnEvent(ev, ...)
     local fight = inCombat()
     if d.rangeLight then M.RangeTarget(fight) end
     if d.stablePlan and (lastSaid.teach ~= nil or not fight) then M.CheckTeachTarget(fight) end
+    if d.huntTrack and not fight then
+      M.LearnType("target")
+      if lastSaid.huntTrack ~= nil then M.CheckHuntTrack() end   -- la ligne affichée est-elle encore vraie ?
+    end
+    if d.buffEnd and (not fight or lastSaid.buffEnd ~= nil) then M.CheckBuffs(fight) end
     return
   end
   if ev == "PLAYER_STARTED_MOVING" then M.moving = true RL.same = 0 return end   -- barre de tir : « Ne bouge pas ! » ; voyant de portée
@@ -2009,7 +2180,7 @@ function M:Enable()
   if not M._plateHooked and TreeAI.OnPlates then
     M._plateHooked = true
     pcall(TreeAI.OnPlates, TreeAI, M, function(_, units)
-      if not M.enabled or inCombat() or not (opt("beastTip") or opt("fleeLearn")) then return end
+      if not M.enabled or inCombat() or not (opt("beastTip") or opt("fleeLearn") or opt("huntTrack")) then return end
       for u in pairs(units) do M.UpdateBadge(u) end
     end, function(_, u) M.HideBadge(u) end)
   end
@@ -2092,6 +2263,8 @@ function M:OnOptionChanged(key, value)
     if not value then for u in pairs(M._badges or {}) do pcall(M.UpdateBadge, u) end end
   end
   if key == "stablePlan" and not value then clear("teach") clear("plan") end
+  if key == "huntTrack" and not value then clear("huntTrack") end
+  if key == "buffEnd" and not value then clear("buffEnd") end
   if (key == "trapBar" or key == "fdTimer") and not value and trapBar then M:TrapTick() end
   if key == "tab" then
     tabSig = nil
@@ -2104,7 +2277,7 @@ end
 
 -- Déclaration auprès du cœur (agent B) : défauts, classe, options auto-rendues.
 M.defaults = { enabled = true, bar = false, pullTips = false, trapBar = false, fdTimer = false, fleeAlert = false,
-  ammoWarn = 200, tab = false, rangeLight = true, beastTip = true, fleeLearn = true, stablePlan = true }
+  ammoWarn = 200, tab = false, rangeLight = true, beastTip = true, fleeLearn = true, stablePlan = true, huntTrack = true, buffEnd = true }
 M.classes = { HUNTER = true }
 M.title = "Chasseur"
 M.options = {
@@ -2118,6 +2291,8 @@ M.options = {
   { key = "beastTip", type = "toggle", label = "Bêtes : le rang qu'elles apprennent à ton familier (infobulle, patte sur la barre de nom)" },
   { key = "fleeLearn", type = "toggle", label = "Fuyards : retenir les monstres qui fuient à bas PV (infobulle)" },
   { key = "stablePlan", type = "toggle", label = "Écurie : retenir tes familiers et le plan pour apprendre un rang sans perdre le tien" },
+  { key = "buffEnd", type = "toggle", label = "Avant le pull : un buff long (Bien nourri, élixir, parchemin…) finit dans moins d'une minute" },
+  { key = "huntTrack", type = "toggle", label = "Pistage conseillé : celui du type de tes monstres de quête (ou des bêtes pour une bête à apprivoiser)" },
   { key = "ammoWarn", type = "range", label = "Alerte munitions sous", min = 50, max = 2000, step = 50 },
 }
 
@@ -2138,5 +2313,6 @@ end
 function M.FullCheck()
   if not M.enabled or inCombat() then return end
   pcall(M.CheckPet, M); pcall(M.CheckAmmo, M); pcall(M.CheckAspect, M); pcall(M.CheckTraining, M)
+  pcall(M.CheckHuntTrack)
   pcall(M.PushTab, M)
 end

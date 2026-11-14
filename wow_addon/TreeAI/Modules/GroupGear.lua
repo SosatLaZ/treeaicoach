@@ -76,7 +76,7 @@ local function secret(v) local f = g("issecretvalue") return v ~= nil and type(f
 local function pub(v) if v == nil or secret(v) then return nil end return v end
 local function num(v) return tonumber(pub(v)) end
 local function str(v) v = pub(v) if type(v) == "string" and v ~= "" then return v end return nil end
-local function now() return num(try(g("GetTime"))) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat()
   if T.InCombat and T:InCombat() then return true end
   return pub(try(g("InCombatLockdown"))) and true or false

@@ -36,7 +36,7 @@ local function num(v) v = pub(v) if type(v) == "number" then return v end return
 local function str(v) v = pub(v) if type(v) == "string" and v ~= "" then return v end return nil end
 local function level() return num(try(g("UnitLevel"), "player")) or 1 end
 local function class() return T.PlayerClass and T:PlayerClass() or nil end
-local function now() return num(try(g("GetTime"))) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function inCombat() return (T.InCombat and T:InCombat()) and true or false end
 local function itemID(x) if type(x) == "number" then return x end return tonumber(type(x) == "string" and x:match("item:(%d+)") or nil) end
 local function dec(x) return (fmt("%.1f", x):gsub("%.", ",")) end

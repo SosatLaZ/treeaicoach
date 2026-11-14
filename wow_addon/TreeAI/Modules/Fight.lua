@@ -40,7 +40,7 @@ local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and 
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
 local function secret(v) local f = rawget(G, "issecretvalue") return type(f) == "function" and try(f, v) and true or false end
 local function sv(v) if v == nil or secret(v) then return nil end return v end
-local function now() return try(G.GetTime) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function opt(k) return M.db and M.db[k] end
 local function inCombat() return T:InCombat() end
 local function exists(u) return sv(try(G.UnitExists, u)) and true or false end
@@ -244,7 +244,10 @@ function M.BuffText(name, left)
   return ("%s finit dans %d s : renouvelle-le avant ce pull"):format(name, s)
 end
 function M.CheckBuffs()
-  if not opt("buffEnd") or inCombat() or not hostile("target") or sv(try(G.UnitAffectingCombat, "target")) then
+  -- (5.2 INTEG) le chasseur l'a déjà dans le profil Simple (module Chasseur) : jamais deux fois la même ligne
+  local H = T.Hunter
+  if not opt("buffEnd") or inCombat() or not hostile("target") or sv(try(G.UnitAffectingCombat, "target"))
+      or (H and H.enabled and not (H.db and H.db.buffEnd == false)) then
     M:Clear("buffEnd") return
   end
   local A = T.API

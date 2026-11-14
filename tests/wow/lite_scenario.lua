@@ -73,7 +73,7 @@ return function(M, ctx)
   if mod("Auction") then
     check(not mod("Auction"):IsEnabled(), "Auction asleep while the AH is closed")
     ctx.fire("AUCTION_HOUSE_SHOW")
-    M.Advance(1, 0.5)
+    M.Advance(1, 0.05)   -- (5.2 INTEG) un module réveillé par image (file « un travail par image » du cœur)
     check(mod("Auction")._active == true, "Auction awake at the AH")
     ctx.fire("AUCTION_HOUSE_CLOSED")
     M.Advance(1, 0.5)

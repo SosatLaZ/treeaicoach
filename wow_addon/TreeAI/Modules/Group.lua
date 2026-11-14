@@ -93,16 +93,13 @@ end
 -- ------------------------------------------------------------------ utilitaires (appels gardés)
 local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and _G.TreeAI.Swallow if sw then sw((...), "Group") end return nil end
 local function call(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
-local function pub(v)   -- valeur secrète (Forever, en combat) → nil
+local function pub(v)   -- valeur secrète (Forever, en combat) → nil ; (5.2 INTEG) sans pcall : issecretvalue ne lève jamais
   local f = _G.issecretvalue
-  if v ~= nil and type(f) == "function" then
-    local ok, s = pcall(f, v)
-    if not ok or s then return nil end
-  end
+  if v ~= nil and f and f(v) then return nil end
   return v
 end
-local function now() return call(GetTime) or 0 end
-local function epoch() return call(time) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
+local function epoch() local f = _G.time return f and f() or 0 end
 local function inCombat() return (T.InCombat and T:InCombat()) and true or false end
 local function int(v, lo, hi, def)
   v = tonumber(v)

@@ -30,7 +30,7 @@ local function pass(ok, ...) if ok then return ... end local sw = _G.TreeAI and 
 local function try(fn, ...) if type(fn) ~= "function" then return nil end return pass(pcall(fn, ...)) end
 local function G(name) return rawget(_G, name) end
 local function C(ns, fn) local t = G(ns) return type(t) == "table" and t[fn] or nil end
-local function now() return try(G("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function cfg(k) return not (S.db and S.db[k] == false) end
 
 -- ===================================================================== moteur (pur, testé)
@@ -266,7 +266,7 @@ function S.Graveyards(map)
   map = tonumber(map)
   if not map then return nil end
   local c = gyCache[map]
-  if c ~= nil then return c or nil end
+  if c then return c end
   local f = C("C_DeathInfo", "GetGraveyardsForMap")
   local list = f and try(f, map)
   local out = {}
@@ -280,9 +280,10 @@ function S.Graveyards(map)
     end
     if i >= 30 then break end
   end
+  if #out == 0 then return nil end   -- (5.2 INTEG) liste vide : pas gardée (le jeu peut la remplir plus tard)
   if gyN > 60 then gyCache, gyN = {}, 0 end
-  gyCache[map], gyN = (#out > 0) and out or false, gyN + 1
-  return #out > 0 and out or nil
+  gyCache[map], gyN = out, gyN + 1
+  return out
 end
 --- cimetière le plus proche d'un point (map, x, y en %) → { name, x, y }, distance (yd) ; nil si la liste est vide
 function S.NearestGraveyard(map, x, y)
@@ -316,6 +317,31 @@ function S:CheckRelease(step)
   end
   self:Suggest("release", text, 3, { ttl = 8, death = true, sound = false, cooldown = 600, topic = "corpse",
     tooltip = table.concat(tips, "\n") })
+end
+
+-- (5.2 INTEG) AVANT la mort : tu cibles hors combat un hostile risqué (élite, ou 3 niveaux et plus au-dessus de toi) et
+-- le jeu donne les cimetières de cette carte → « Si tu meurs ici : cimetière à 1,1 km, ≈ 2 min 40 de fantôme ». Rien
+-- sans liste de cimetières (jamais deviné), rien si le cimetière est tout près, une fois par 10 min.
+local RISKY = { elite = true, rareelite = true, worldboss = true }
+S.RISK_MIN_YD = 250
+function S:CheckRisk()
+  if not cfg("death") or (T.InCombat and T:InCombat()) then return self:Clear("risk") end
+  local U = function(n, ...) local f = G(n) if f then return _ns(try(f, ...)) end end
+  if not U("UnitExists", "target") or not U("UnitCanAttack", "player", "target") or U("UnitIsDead", "target")
+      or U("UnitIsPlayer", "target") then
+    return self:Clear("risk")
+  end
+  local me, lv = tonumber(U("UnitLevel", "player")) or 0, tonumber(U("UnitLevel", "target")) or 0
+  local cls = U("UnitClassification", "target")
+  if not (RISKY[cls or ""] or lv == -1 or (lv > 0 and lv >= me + 3)) then return self:Clear("risk") end
+  local map, x, y = playerPos()
+  if not map then return self:Clear("risk") end
+  local gy, d = S.NearestGraveyard(map, x, y)
+  if not gy or d < S.RISK_MIN_YD then return self:Clear("risk") end
+  self:Suggest("risk", fmt("Si tu meurs ici : cimetière à %s, ≈ %s de fantôme pour revenir", E.Meters(d), E.Eta(d / 7)), 2,
+    { ttl = 30, cooldown = 600, sound = false, topic = "corpse",
+      tooltip = { gy.name and ("Cimetière le plus proche : " .. gy.name) or "Cimetière le plus proche (liste du jeu).",
+        "Distance en ligne droite, à la vitesse d'un fantôme à pied." } })
 end
 
 function S:CheckDeath(st, step, map, x, y)
@@ -438,12 +464,11 @@ function S:OnEnable()
       T:After(2, function() S:RecordBind() end)
     end
   end
-  self:RegisterEvent("ZONE_CHANGED_NEW_AREA", arrived)
-  self:RegisterEvent("PLAYER_ENTERING_WORLD", arrived)
-  self:RegisterEvent("ZONE_CHANGED", arrived)
+  self:RegisterEvent("ZONE_CHANGED", arrived)   -- (ZONE_CHANGED_NEW_AREA / PLAYER_ENTERING_WORLD : plus bas)
   -- course au corps : la ligne apparaît dès la libération, s'efface dès le retour à la vie
   self:RegisterEvent("PLAYER_DEAD", function()
     if T.InvalidatePlayerState then T:InvalidatePlayerState() end
+    S:Clear("risk")   -- (5.2 INTEG) « Si tu meurs ici » n'a plus lieu d'être
     S:OnDead() S:Cadence()
   end)
   local function state()
@@ -453,6 +478,21 @@ function S:OnEnable()
   end
   self:RegisterEvent("PLAYER_ALIVE", state)
   self:RegisterEvent("PLAYER_UNGHOST", state)
+  -- (5.2 INTEG) « Si tu meurs ici » : seulement sur une carte dont le jeu donne les cimetières (lue au changement de zone)
+  local function riskWatch()
+    local map = playerPos()
+    local want = cfg("death") and map and S.Graveyards(map) ~= nil
+    if want and not S._riskOn then
+      S._riskOn = true
+      self:RegisterEvent("PLAYER_TARGET_CHANGED", function() if not (T.InCombat and T:InCombat()) then S:CheckRisk() end end)
+    elseif not want and S._riskOn then
+      S._riskOn = nil
+      self:UnregisterEvent("PLAYER_TARGET_CHANGED")
+      self:Clear("risk")
+    end
+  end
+  self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() arrived() riskWatch() end)
+  self:RegisterEvent("PLAYER_ENTERING_WORLD", function() arrived() T:After(3, riskWatch) end)
   S:Cadence()
 end
 -- (4.0.1) 1 passage / s pendant une course au corps (fantôme, corps visé), sinon 1 toutes les 3 s ; vivant et rien en
@@ -475,6 +515,7 @@ function S:Cadence()
   if sec > 1 and self.ticker and self.ticker.IdleStretch then self.ticker:IdleStretch(5) end   -- immobile : 15 s
 end
 function S:OnDisable()
+  S._riskOn = nil
   if self.ticker then self.ticker:Cancel() end
   self.ticker, self.tickerSec = nil, nil
   self:ReleaseCorpse()

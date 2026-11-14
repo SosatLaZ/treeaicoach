@@ -6,7 +6,7 @@ return function(M, ctx)
   local T = TreeAI
   local check = ctx.check
   local X = T.Edge2
-  check(X and X.Engine and #X.FEATURES == 8, "module Avantages chargé, 8 avantages")
+  check(X and X.Engine and #X.FEATURES == 7, "module Avantages chargé, 7 avantages")
   if not (X and X.Engine) then return end
   local E = X.Engine
   local S = T._suggestions
@@ -120,34 +120,8 @@ return function(M, ctx)
   X.CheckEscort()
   none("escortFail", "escorte en cours")
 
-  -- (5.2 EDGE-A) pistage du chasseur : 3 objectifs humanoïdes (types appris sur la cible et les barres de nom)
-  if T:PlayerClass() == "HUNTER" then
-    setQuests({ { id = 9110, title = "Bandits", obj = { { name = "Bandit-test tué", have = 0, need = 8, finished = false, t = "m" },
-      { name = "Voleur-test tué", have = 0, need = 5, finished = false, t = "m" },
-      { name = "Chef-test tué", have = 0, need = 1, finished = false, t = "m" } } } })
-    for i, n in ipairs({ "Bandit-test", "Voleur-test", "Chef-test" }) do
-      M.target = { exists = true, hostile = true, name = n, guid = "Creature-0-0-0-0-" .. (8800 + i) .. "-1", level = 25,
-        creatureType = "Humanoïde" }
-      M.FireEvent("PLAYER_TARGET_CHANGED")
-    end
-    M.target = { exists = false }
-    local track = { { name = "Pistage des bêtes", spellID = 1494, active = false }, { name = "Pistage des humanoïdes", spellID = 19883, active = false } }
-    local oldMM = rawget(_G, "C_Minimap")
-    rawset(_G, "C_Minimap", setmetatable({ GetNumTrackingTypes = function() return #track end,
-      GetTrackingInfo = function(i) local t = track[i] if t then return { name = t.name, texture = 1, active = t.active, type = "spell", subType = 0, spellID = t.spellID } end end,
-      SetTracking = function(i, on) if track[i] then track[i].active = on end end }, { __index = oldMM }))
-    X.CheckHuntTrack()
-    local hl = ok("huntTrack", "Active « Pistage des humanoïdes » (mini-carte) : tes 3 objectifs sont des humanoïdes")
-    local e = S["Edge2:huntTrack"]
-    if e and e.onClick then M.Hw(e.onClick) end
-    check(track[2].active == true, "clic : le pistage des humanoïdes s'active (sur le clic) " .. tostring(hl))
-    X.CheckHuntTrack()
-    none("huntTrack", "pistage déjà actif")
-    rawset(_G, "C_Minimap", oldMM)
-  else
-    X.CheckHuntTrack()
-    none("huntTrack", "pas chasseur")
-  end
+  -- (5.2 INTEG) le pistage conseillé du chasseur vit dans le module Chasseur (profil Simple) : integ52_scenario.lua
+  check(X.CheckHuntTrack == nil, "pistage conseillé : plus dans Avantages")
 
   -- buff mondial : cri en capitale seulement
   local oz = M.player.zone

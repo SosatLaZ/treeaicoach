@@ -163,6 +163,9 @@ if opts.idle then
   -- (Detect et Export : appelés par la boussole et le trajet ; PathDraw : une passe au plus toutes les 30 s, puis dort)
   local caps = { Core = 150, Export = 26, Detect = 8, PathDraw = 6, Quests = 4, Tracker = 4, Todo = 4, Speed = 3,
     Highlight = 2, Macros = 2, Window = 2, Tour = 1, Glow = 1, Hub = 1, Shortcuts = 1, Bugs = 1, ItemInfo = 1,
+    -- (5.2 INTEG) entrés dans « sur » à la demande / en part légère : rien au repos (HV, marchand, courrier fermés ;
+    -- aucun kill, aucun butin ; aucune quête élite ; zones chaudes : aucune barre de nom)
+    AHDesk = 1, Auction = 1, PvPZones = 1, Annonces = 1, Stats = 1,
     QuestPins = 1, Watch = 1, Addons = 1, Brain = 1 }   -- REPLACE : rien à l'arrêt (carte fermée, joueur immobile)
   for k, v in pairs(caps) do BUDGET.kinstrModuleMin[k] = v end
 end

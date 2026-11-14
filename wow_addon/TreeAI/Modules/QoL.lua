@@ -55,7 +55,7 @@ local function secret(v) local f = g("issecretvalue") return type(f) == "functio
 local function num(v) if v == nil or secret(v) then return nil end return tonumber(v) end
 local function opt(k) return Q.db and Q.db[k] ~= false end
 local function inCombat() return T.InCombat and T:InCombat() or false end
-local function now() return try(g("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function after(s, fn) if T.After then T:After(s, fn) else fn() end end
 local function shift() return try(g("IsShiftKeyDown")) and true or false end
 local function money() return num(API.Money and API.Money() or try(g("GetMoney"))) or 0 end

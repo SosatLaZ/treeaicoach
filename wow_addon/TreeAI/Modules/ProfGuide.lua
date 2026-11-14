@@ -32,7 +32,7 @@ local function secret(v) local f = g("issecretvalue") return type(f) == "functio
 local function pub(v) if secret(v) then return nil end return v end
 local function num(v) v = pub(v) return tonumber(v) end
 local function str(v) v = pub(v) return type(v) == "string" and v ~= "" and v or nil end
-local function now() return try(g("GetTime")) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function epoch() local f = g("time") return (f and try(f)) or 0 end
 local function inCombat() return T.InCombat and T:InCombat() or false end
 local function D() return T.Data and T.Data.Recipes end

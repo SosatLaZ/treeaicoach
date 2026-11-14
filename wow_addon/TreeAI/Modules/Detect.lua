@@ -61,7 +61,7 @@ local function try(fn, ...)
   local sw = _G.TreeAI and _G.TreeAI.Swallow if sw then sw(a, "Detect") end   -- (5.1 CLEAN, B9) compté
   return nil
 end
-local function now() return try(G.GetTime) or 0 end
+local function now() local f = _G.GetTime return f and f() or 0 end   -- (5.2 INTEG) sans pcall : GetTime ne lève jamais d'erreur
 local function low(s) return tostring(s or ""):lower() end
 local function on(k) return not (D.db and D.db[k] == false) end
 local function num(v) v = pub(v) return type(v) == "number" and v or nil end
@@ -243,8 +243,24 @@ function D.ScanVignettes()
     local k = e.guid or e.key
     if not V.seen[k] or t - V.seen[k] > 600 then V.seen[k] = t fresh[#fresh + 1] = e end
   end
-  if #fresh > 0 then emit("rares", fresh) end
+  if #fresh > 0 then emit("rares", fresh) D.FreshRare(fresh) end
   return #list
+end
+--- (5.2 INTEG) profil « sur » (module Rares coupé) : un rare vivant tout juste repéré → UNE ligne, clic = y aller ;
+--- avec le module Rares allumé, c'est lui qui parle (crâne, « trop fort ») : jamais deux lignes
+function D.FreshRare(list)
+  local B = T.modules and T.modules.Boost
+  if (B and B._active) or (T.InCombat and T:InCombat()) then return end
+  for _, e in ipairs(list) do
+    if type(e) == "table" and e.kind ~= "treasure" and e.kind ~= "event" and e.kind ~= "vignette" and e.name and e.mapID then
+      -- pas de distance dans le texte : la ligne vit 90 s et tu bouges (la boussole donne la vraie distance au clic)
+      local lv = (tonumber(e.level) or 0) > 0 and (" (niv " .. e.level .. ")") or ""
+      D:Clear("rareMemo")   -- le même rare : une seule ligne
+      D:Suggest("rareNear", "Rare repéré : " .. cut(e.name, 30) .. lv .. " (clic : y aller)", 2, { ttl = 90, cooldown = 30, sound = false,
+        tooltip = D.RareMemoryText and D.RareMemoryText(e.mapID) or nil, onClick = function() D.Target(e) end })
+      return e
+    end
+  end
 end
 
 -- repli barre de nom / cible : pas de position exacte (on note la position du joueur, « ± 40 m »)
@@ -402,6 +418,7 @@ function D.RareHint()
     end
   end
   if not best then D:Clear("rareMemo") return end
+  D:Clear("rareNear")   -- (5.2 INTEG) un rare = une ligne : la mémoire (plus complète) remplace « Rare repéré »
   local why = best.alive == false and "revient sans doute (retour déjà observé)" or ("vu vivant " .. D.Ago(t - (best.aliveAt or best.seen or t)))
   D:Suggest("rareMemo", ("Rare dans la zone : %s, %s (clic : y aller)"):format(cut(best.n, 26), why), 1,
     { ttl = 120, cooldown = 600, sound = false, tooltip = D.RareMemoryText(me.mapID),
@@ -885,7 +902,7 @@ function D.OnXP(msg)
   Q.kills[k] = (Q.kills[k] or 0) + 1
   if on("rareMemory") then D.RareKilled(name) end
   local o = D.ObjectiveFor(name)
-  emit("kill", { name = name, count = Q.kills[k], objective = o })
+  emit("kill", { name = name, count = Q.kills[k], objective = o, msg = msg })   -- (5.2) msg : XP lue par Stats (part légère)
   if o then questsSoon() end
   return name
 end
@@ -1316,7 +1333,7 @@ function D.Target(e)
   end
   local label = e.label or (e.kind and KINDS[e.kind] and (KINDS[e.kind] .. " : " .. tostring(e.name)))
     or (KIND_FR[e.kind] or "Point") .. " : " .. tostring(e.name or "?")
-  return try(C.SetTarget, C, { mapID = e.mapID, x = e.x, y = e.y, label = cut(label, 40), source = "detect" })
+  return try(C.SetTarget, C, { mapID = e.mapID, x = e.x, y = e.y, label = cut(label, 40), source = e.kind == "rare" and "rare" or "detect" })
 end
 
 -- ------------------------------------------------------------------ résumé IA / slash

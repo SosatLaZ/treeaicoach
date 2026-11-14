@@ -8,7 +8,9 @@ return function(M, ctx)
   check(TreeAIDB.profileV == T.PROFILE_V and T:ModuleProfile() == "sur", "migration: mode sûr set once")
   for n in pairs(T.SAFE_MODULES) do
     local m = mod(n)
-    if m and m._classOK ~= false then check(m._active == true, n .. " on in mode sûr") end
+    -- (5.2 INTEG) à la demande (SAFE_DEMAND) : allumé, endormi tant que sa condition manque
+    local asleep = T.SAFE_DEMAND and T.SAFE_DEMAND[n] and m and m._gateOff and m.db.enabled ~= false
+    if m and m._classOK ~= false then check(m._active == true or asleep, n .. " on in mode sûr") end
   end
   local nBeta = 0
   for _, n in ipairs(T.moduleOrder) do
@@ -19,7 +21,7 @@ return function(M, ctx)
   end
   -- (4.0.1) ZonePlan, PathDraw, Highlight : mode sûr ; (5.1) 7 modules retirés, Hunter / Talents / PathLearn : mode sûr
   check(nBeta >= 15, "most modules are bêta (" .. nBeta .. ")")
-  check(not T:IsBeta("Quests") and not T:IsBeta("Compass") and not T:IsBeta("Speed") and T:IsBeta("Auction"), "safe set")
+  check(not T:IsBeta("Quests") and not T:IsBeta("Compass") and not T:IsBeta("Speed") and T:IsBeta("Boost"), "safe set")
 
   -- one-line notice
   M.Advance(5, 0.5)
@@ -79,7 +81,8 @@ return function(M, ctx)
   for n in pairs(T.SAFE_ADDED) do
     local m = mod(n)
     local other = m and type(m.classes) == "table" and not m.classes[T:PlayerClass() or "?"]
-    check(T.SAFE_MODULES[n] and not T:IsBeta(n) and (other or m._active == true), n .. " on in mode sûr (4.0.1)")
+    local asleep = T.SAFE_DEMAND and T.SAFE_DEMAND[n] and m and m._gateOff and m.db.enabled ~= false
+    check(T.SAFE_MODULES[n] and not T:IsBeta(n) and (other or asleep or m._active == true), n .. " on in mode sûr (4.0.1)")
   end
   check(T.SAFE_MODULES.Glow, "Glow (lueurs de Highlight) in the safe set")
   local db = TreeAIDB
