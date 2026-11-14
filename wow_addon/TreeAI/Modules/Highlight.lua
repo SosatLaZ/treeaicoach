@@ -695,9 +695,55 @@ function M.RefreshBags()
   return M.bagCost
 end
 
+-- (5.2 EDGE-A) relevé des sacs PAR SAC, gardé jusqu'à ce que le jeu dise ce sac changé (BAG_UPDATE, notre propre
+-- cadre : aucun coût pour le cœur) : un butin relit un sac, une quête prise / rendue n'en relit aucun (avant : les
+-- cinq sacs, case par case, à chaque passage de l'onglet Quêtes)
+local bagScan, bagWatch = {}, nil
+M._bagScan = bagScan
+local function watchBags()
+  if bagWatch ~= nil then return bagWatch end
+  bagWatch = false
+  if not G.CreateFrame then return false end
+  local f = G.CreateFrame("Frame")
+  f:RegisterEvent("BAG_UPDATE")
+  f:RegisterEvent("PLAYER_ENTERING_WORLD")
+  f:SetScript("OnEvent", function(_, ev, bag)
+    bag = sv(bag)
+    if ev == "BAG_UPDATE" and type(bag) == "number" then bagScan[bag] = nil
+    else for k in pairs(bagScan) do bagScan[k] = nil end end
+  end)
+  bagWatch = f
+  return f
+end
+local function bagEntries(bag)
+  local l = bagScan[bag]
+  if l then return l end
+  l = {}
+  for slot = 1, tonumber(API.BagSlots(bag)) or 0 do
+    local item = API.BagItem(bag, slot)
+    if item and item.itemID then l[#l + 1] = { itemID = item.itemID, link = item.link, slot = slot } end
+  end
+  bagScan[bag] = l
+  return l
+end
 -- résumé « Quêtes » : objets de quête dans les sacs (aussi sans fenêtre de sac ouverte)
 function M.ScanBags()
   local res = { need = {}, done = {}, starter = {}, upcoming = {}, useless = {}, use = {} }
+  if API.BagSlots and API.BagItem and API.NumBags and watchBags() then
+    local ok = pcall(function()
+      for bag = 0, API.NumBags() do
+        for _, x in ipairs(bagEntries(bag)) do
+          local kind, e = M.Classify(x.itemID, nil, bag, x.slot)
+          if kind and res[kind] then
+            res[kind][#res[kind] + 1] = { itemID = x.itemID, link = x.link, e = e, bag = bag, slot = x.slot }
+          end
+        end
+      end
+    end)
+    if ok then return res end
+    for k in pairs(bagScan) do bagScan[k] = nil end
+    res = { need = {}, done = {}, starter = {}, upcoming = {}, useless = {}, use = {} }
+  end
   if not API.IterBags then return res end
   local ok, iter, s, v = pcall(API.IterBagsShared or API.IterBags)   -- (4.0.1) relevé partagé dans l'image
   if not ok or type(iter) ~= "function" then return res end

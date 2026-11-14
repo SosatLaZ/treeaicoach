@@ -28,10 +28,20 @@ return function(M, ctx)
   local H = T.Hunter
   check(H and H.enabled and H.db, "Hunter enabled for a hunter")
   local f = H and H._evOn or {}
-  for _, e in ipairs({ "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START",
-      "UNIT_AURA", "PLAYER_TARGET_CHANGED", "CHAT_MSG_MONSTER_EMOTE", "START_AUTOREPEAT_SPELL", "PLAYER_SWING" }) do
+  for _, e in ipairs({ "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "UNIT_SPELLCAST_START",
+      "UNIT_AURA", "START_AUTOREPEAT_SPELL", "PLAYER_SWING" }) do
     check(not f[e], "default helpers: Hunter does not listen to " .. e)
   end
+  -- (5.2 EDGE-A) on by default: range light (target changes; your moves only IN combat), Beast Lore (your casts only
+  -- OUT of combat), learned runners (monster emotes)
+  for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "CHAT_MSG_MONSTER_EMOTE", "UNIT_SPELLCAST_SUCCEEDED" }) do
+    check(f[e], "5.2 helpers: Hunter listens to " .. e)
+  end
+  M.EnterCombat()
+  check(f.PLAYER_STARTED_MOVING and f.PLAYER_STOPPED_MOVING and not f.UNIT_SPELLCAST_SUCCEEDED,
+    "in combat: moves listened (range light), casts not (Beast Lore is cast out of combat)")
+  M.LeaveCombat()
+  check(not f.PLAYER_STARTED_MOVING and not f.PLAYER_STOPPED_MOVING and f.UNIT_SPELLCAST_SUCCEEDED, "out of combat again: back to rest")
   for _, e in ipairs({ "UNIT_PET", "UNIT_HAPPINESS", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED" }) do
     check(f[e], "Hunter listens to " .. e)
   end
@@ -41,7 +51,7 @@ return function(M, ctx)
   H.db.pullTips = true H:OnOptionChanged("pullTips", true)
   check(H._evOn.PLAYER_TARGET_CHANGED and H._evOn.UNIT_AURA, "pull reminders on: target / aura events registered")
   H.db.pullTips = false H:OnOptionChanged("pullTips", false)
-  check(not H._evOn.PLAYER_TARGET_CHANGED and not H._evOn.UNIT_AURA, "pull reminders off: unregistered again")
+  check(not H._evOn.UNIT_AURA and H._evOn.PLAYER_TARGET_CHANGED, "pull reminders off: aura unregistered again (target stays: range light)")
 
   local function line(id)
     for k, e in pairs(T._suggestions) do if k:find(id, 1, true) and k:find("Hunter", 1, true) then return e.text end end

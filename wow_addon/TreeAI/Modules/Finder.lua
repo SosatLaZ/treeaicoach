@@ -172,6 +172,69 @@ function F.PetValue(D, b, ctx)
   return gain, parts, info
 end
 
+-- (5.2 EDGE-A) plan « apprendre un rang sans perdre ton familier » (pur ; le Chasseur coche les étapes sur les
+-- événements du jeu). ctx = { pet = { name, fam, ab = { [technique] = rang } }, stable = { slots, nextCost, pets =
+-- { {name, family, ab, active} } } | nil (écurie jamais lue), beast = { n, dist (yd) } }
+-- → { useless = texte } (un familier en écurie l'a déjà) | { steps = { {kind, text} } } ; kind : stable / tame / learn /
+-- swap / train. Rien d'automatique : chaque étape est un geste du joueur.
+local function money(c)
+  c = tonumber(c) or 0
+  local g, s = floor(c / 10000), floor((c % 10000) / 100)
+  if g > 0 then return s > 0 and fmt("%d po %d", g, s) or fmt("%d po", g) end
+  return fmt("%d pa", s)
+end
+function F.TeachPlan(abil, rank, ctx)
+  ctx = type(ctx) == "table" and ctx or {}
+  local pet, st, beast = ctx.pet, ctx.stable, ctx.beast or {}
+  if type(abil) ~= "string" or not tonumber(rank) then return nil end
+  if pet and ((pet.ab or {})[abil] or 0) >= rank then return { useless = fmt("Inutile : ton %s a déjà %s %d", pet.name or "familier", abil, rank) } end
+  for _, p in ipairs(type(st) == "table" and st.pets or {}) do
+    if not p.active and ((p.ab or {})[abil] or 0) >= rank then
+      return { useless = fmt("Inutile d'apprivoiser : ton %s en écurie a déjà %s %d", p.name or p.family or "familier", abil, rank) }
+    end
+  end
+  local steps = {}
+  local mine = pet and pet.name or nil
+  if mine then
+    local txt
+    if type(st) == "table" and tonumber(st.slots) then
+      local used = 0
+      for _, p in ipairs(st.pets or {}) do if not p.active then used = used + 1 end end
+      local free = math.max(0, st.slots - used)
+      if free > 0 then txt = fmt("Range ton %s à l'écurie (place libre : %d)", mine, free)
+      elseif tonumber(st.nextCost) and st.nextCost > 0 then
+        txt = fmt("Range ton %s à l'écurie (place libre : 0, achète-en une, %s)", mine, money(st.nextCost))
+      else txt = fmt("Range ton %s à l'écurie (place libre : 0)", mine) end
+    else
+      txt = fmt("Range ton %s à l'écurie (parle au maître des écuries)", mine)
+    end
+    steps[#steps + 1] = { kind = "stable", text = txt }
+  end
+  local where = tonumber(beast.dist) and (" à " .. dist(beast.dist)) or ""
+  steps[#steps + 1] = { kind = "tame", text = fmt("Apprivoise %s%s", cut(beast.n or "la bête", 30), where) }
+  steps[#steps + 1] = { kind = "learn", text = fmt("Bats-toi avec elle jusqu'à « Vous avez appris %s »", abil) }
+  if mine then
+    steps[#steps + 1] = { kind = "swap", text = fmt("Reprends ton %s à l'écurie", mine) }
+    steps[#steps + 1] = { kind = "train", text = fmt("Dressage des bêtes : %s %d à ton %s", abil, rank, mine) }
+  end
+  return { steps = steps }
+end
+--- « Y aller » vers une bête (vue en jeu, sinon QuestieDB / liste Classic) : sur clic seulement
+function F.GoToBeast(npc)
+  npc = tonumber(npc)
+  if not npc then return nil end
+  local e = F.db and type(F.db.seen) == "table" and F.db.seen[npc]
+  if type(e) == "table" and e.map and e.x then return F.GoTo({ map = e.map, x = e.x, y = e.y, title = e.n }) end
+  for _, b in ipairs((pets() or {}).beasts or {}) do
+    if b.npc == npc then
+      local sp = F.Spots(b, me())
+      local p = sp and sp.pts and sp.pts[1]
+      if p then return F.GoTo({ map = p.map, x = p.x, y = p.y, title = b.n }) end
+    end
+  end
+  return nil
+end
+
 -- ===================================================================== familier : état du jeu
 --- techniques connues par ton familier : { [nom] = rang } (lecture du grimoire du familier, gardée)
 function F.PetKnown()

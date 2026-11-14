@@ -1155,7 +1155,7 @@ function M.Install(flavor)
   G.IsUsableSpell = function(s) local sp = findSpell(s) return sp ~= nil, false end
   G.IsCurrentSpell = function() return false end
   G.IsAutoRepeatSpell = function(s) return M.autoRepeat or false end
-  G.IsSpellInRange = function() return 1 end
+  G.IsSpellInRange = function(s, u) local f = M.spellRange if f then return f(s, u) end return 1 end   -- (5.2 EDGE-A) portée par test
   G.GetSpellCooldown = function(s)
     local _, id = findSpell(s)
     local cd = id and M.spellCooldowns[id]
@@ -1414,8 +1414,8 @@ function M.Install(flavor)
     G.C_Spell = {
       GetSpellInfo = function(s)
         local sp, id = findSpell(s)
-        if sp then return { name = sp.name, iconID = sp.icon, castTime = sp.castTime or 0, minRange = 0,
-          maxRange = 35, spellID = id, originalIconID = sp.icon } end
+        if sp then return { name = sp.name, iconID = sp.icon, castTime = sp.castTime or 0, minRange = sp.minRange or 0,
+          maxRange = sp.maxRange or 35, spellID = id, originalIconID = sp.icon } end
       end,
     }
     G.C_UnitAuras = {

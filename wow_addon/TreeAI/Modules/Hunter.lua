@@ -82,7 +82,7 @@ local DIET_FR = { meat = "viande", fish = "poisson", bread = "pain", cheese = "f
 
 -- Sorts (ID de rang 1 : le nom localisé couvre tous les rangs)
 local S = {
-  AUTO = 75, FEED = 6991, FEED_EFFECT = 1539,
+  AUTO = 75, FEED = 6991, FEED_EFFECT = 1539, LORE = 1462,
   MEND = 136, REVIVE = 982, CALL = 883, MARK = 1130, FEIGN = 5384,
   FREEZING = 1499, AIMED = 19434, MULTI = 2643, CONC = 5116,
   HAWK = 13165, MONKEY = 13163, CHEETAH = 5118, PACK = 13159, BEAST = 13161, WILD = 20043,
@@ -186,10 +186,20 @@ end
 
 -- names : set de noms localisés ; ids : set d'IDs. mine : ne garder que nos auras.
 -- -> true, nom | false (absente) | nil (inconnu : des auras sont masquées par le jeu, elle est peut-être là)
+-- (5.2 EDGE-A) la liste des auras d'une unité lue une fois par instant (l'aspect regarde deux ensembles de suite)
+local auraList = { at = -1 }
 local function hasAura(unit, filter, names, ids, mine)
   local A = API()
   if A and A.Auras then
-    local ok, list, hidden = pcall(A.Auras, unit, filter)
+    local t, ok, list, hidden = now(), true, nil, nil
+    if auraList.at == t and auraList.unit == unit and auraList.filter == filter then
+      list, hidden = auraList.list, auraList.hidden
+    else
+      ok, list, hidden = pcall(A.Auras, unit, filter)
+      if ok and type(list) == "table" then
+        auraList.at, auraList.unit, auraList.filter, auraList.list, auraList.hidden = t, unit, filter, list, hidden
+      end
+    end
     if ok and type(list) == "table" then
       for _, a in ipairs(list) do
         if (names and a.name and names[a.name]) or (ids and a.spellId and ids[a.spellId]) then
@@ -310,11 +320,44 @@ local function bagItemIDsRaw()
   end
   return out
 end
+-- (5.2 EDGE-A) avec le flux des sacs du cœur : un relevé PAR SAC, et seuls les sacs que le jeu dit changés (BAG_UPDATE)
+-- sont relus (un butin = un sac, pas les cinq)
+local bagIDs = {}
+local function readBag(bag)
+  local out = {}
+  for slot = 1, numSlots(bag) do
+    local id = slotItemID(bag, slot)
+    if id then out[#out + 1] = id end
+  end
+  return out
+end
 local function bagItemIDs()
   local t = (GetTime and GetTime()) or 0
-  -- (5.1 CLEAN) avec le flux des sacs du cœur, la liste ne vieillit pas : M:OnBagsChanged l'efface à chaque changement
-  if not bagCache or (not M._flow and t - bagCacheAt > 30) then bagCache, bagCacheAt = bagItemIDsRaw(), t end
+  if bagCache and (M._flow or t - bagCacheAt <= 30) then return bagCache end
+  if M._flow and ((C_Container and C_Container.GetContainerItemID) or GetContainerItemID) then
+    local seen, out = {}, {}
+    local ok = pcall(function()
+      for bag = 0, 4 do
+        local l = bagIDs[bag]
+        if not l then l = readBag(bag) bagIDs[bag] = l end
+        for i = 1, #l do local id = l[i] if not seen[id] then seen[id] = true out[#out + 1] = id end end
+      end
+    end)
+    if ok then bagCache, bagCacheAt = out, t return out end
+    bagIDs = {}
+  end
+  bagCache, bagCacheAt = bagItemIDsRaw(), t
   return bagCache
+end
+--- sacs changés : info.bags = { [sac] = true } (flux du cœur) → seulement eux ; sinon tout
+local function bagsChanged(info)
+  bagCache = nil
+  local b = type(info) == "table" and info.bags or nil
+  if type(b) == "table" and next(b) ~= nil then
+    for bag in pairs(b) do bagIDs[bag] = nil end
+  elseif not (type(info) == "table" and info.equip and not info.delayed) then
+    bagIDs = {}
+  end
 end
 
 -- (5.1 CLEAN) une lecture directe (avant : pcall du cœur à chaque passage — 20 fois par événement de familier)
@@ -330,8 +373,9 @@ end
 -- « pose la Marque » avant chaque pull (pullTips) et la barre de tir (bar) sont des options, coupées d'office.
 -- (5.1 CLEAN) l'onglet « Chasseur » de l'ancien panneau aussi (la fenêtre TreeAI a sa page Chasseur → Familier, lue
 -- dans le jeu) : chaque onglet de plus se recalcule à chaque rendu du panneau
+-- (5.2 EDGE-A) voyant de portée, bêtes qui t'apprennent un rang, fuyards appris, écurie lue : allumés pour le chasseur
 local DEFAULTS = { enabled = true, bar = false, pullTips = false, trapBar = false, fdTimer = false, fleeAlert = false,
-  ammoWarn = 200, tab = false }
+  ammoWarn = 200, tab = false, rangeLight = true, beastTip = true, fleeLearn = true, stablePlan = true }
 local settingsDone
 local function settings()
   local d = type(M.db) == "table" and M.db or nil
@@ -599,6 +643,7 @@ function M:AmmoInfo()
   ammoMemo.ooc = not inCombat()
   return info
 end
+local quiverMemo = { at = -1e9 }
 ammoRaw = function()
   local info = { equipped = 0, total = 0, kind = nil, mismatch = false, quiver = false, needs = false }
   local ranged = GetInventoryItemID and GetInventoryItemID("player", 18)
@@ -621,12 +666,19 @@ ammoRaw = function()
       if c == 6 and s == want then info.total = info.total + itemCount(id) end
     end
   end
-  local toInv = (C_Container and C_Container.ContainerIDToInventoryID) or ContainerIDToInventoryID
-  for bag = 1, 4 do
-    local inv = toInv and toInv(bag)
-    local bid = inv and GetInventoryItemID and GetInventoryItemID("player", inv)
-    if bid and itemInstant(bid) == 11 then info.quiver = true end
+  -- (5.2 EDGE-A) carquois : relu au plus toutes les 60 s (les sacs équipés changent rarement ; avant : à chaque butin)
+  local t = now()
+  if quiverMemo.v == nil or t - quiverMemo.at > 60 or t < quiverMemo.at then
+    local q = false
+    local toInv = (C_Container and C_Container.ContainerIDToInventoryID) or ContainerIDToInventoryID
+    for bag = 1, 4 do
+      local inv = toInv and toInv(bag)
+      local bid = inv and GetInventoryItemID and GetInventoryItemID("player", inv)
+      if bid and itemInstant(bid) == 11 then q = true end
+    end
+    quiverMemo.v, quiverMemo.at = q, t
   end
+  info.quiver = quiverMemo.v
   return info
 end
 
@@ -848,15 +900,625 @@ function M.IsFleeText(txt)
   for _, w in ipairs(FLEE_WORDS) do if l:find(w, 1, true) then return true end end
   return false
 end
-function M:OnMonsterEmote(text, who)
-  if not opt("fleeAlert") then return end
+function M:OnMonsterEmote(text, who, ...)
   text, who = _ns(text), _ns(who)
-  if not (M.IsFleeText(text) and inCombat()) then return end
+  if not M.IsFleeText(text) then return end
+  -- (5.2 EDGE-A) fuyards appris : le GUID de l'émetteur (12e champ, secret pendant un boss : alors rien) → n° de PNJ
+  if opt("fleeLearn") then
+    local guid = _ns((select(10, ...)))
+    if type(guid) == "string" then M.LearnFlee(guid, who) end
+  end
+  if not (opt("fleeAlert") and inCombat()) then return end
   local name = type(who) == "string" and who ~= "" and who or nil
   local tgt = UnitName and _ns(UnitName("target"))
   if name and type(tgt) == "string" and tgt ~= name then return end   -- un autre que ta cible : pas ton affaire
   local what = knows(S.CONC) and "Trait de choc" or "achève-le"
   suggest("flee", ("« %s » s'enfuit : %s avant qu'il ramène des amis"):format(name or "ta cible", what), 2, 8, { ttl = 6 })
+end
+
+---------------------------------------------------------------------------
+-- (5.2 EDGE-A) Voyant de portée en combat : « À portée de tir », « ZONE MORTE : recule de 3 pas », « Au contact :
+-- Coupure d'ailes », et « Familier hors de portée de Guérison du familier ». C_Spell.IsSpellInRange est documentée
+-- SANS drapeau secret (lisible en combat, contrairement à CheckInteractDistance, retirée pour ça) : Tir automatique
+-- (75) et Attaque du raptor / Coupure d'ailes (2973 / 2974). Zone morte = rien ne porte, et seulement juste après
+-- « au contact » (la cible était à moins de 5 m : elle ne peut pas être à plus de 35 m) ; une réponse ambiguë (de
+-- « à portée » à « rien ne porte » : trop près ou trop loin ?) ou illisible (nil, secrète) = voyant caché, jamais
+-- deviné. Portée minimale du tir lue dans le jeu (C_Spell.GetSpellInfo(75).minRange) : 0 = pas de zone morte sur
+-- ce client, alors jamais « zone morte ». Minuteur de 0,2 s seulement en combat contre une cible hostile ; le cadre
+-- est construit hors combat, en combat seuls le texte, la couleur et la transparence changent.
+---------------------------------------------------------------------------
+local RL = { state = nil, pet = false, frame = nil, ticker = nil, minRange = nil, sampled = false, same = 0, n = 0 }
+M._range = RL
+M.RANGE_TEXT = { shoot = "À portée de tir", dead = "ZONE MORTE : recule de 3 pas", melee = "Au contact : %s",
+  pet = "Familier hors de portée de Guérison du familier" }
+local RANGE_RGB = { shoot = { 0.45, 0.9, 0.45 }, dead = { 1, 0.3, 0.25 }, melee = { 1, 0.72, 0.2 } }
+--- portée d'un sort sur une unité : true / false, nil = inconnu (sort absent, cible invalide, valeur secrète)
+-- (lecture brute, sans pcall : le pas du voyant tourne déjà dans UN pcall) fonction du client et ses arguments, posés
+-- au début de chaque combat : C_Spell.IsSpellInRange(n°) (Forever), sinon IsSpellInRange(nom) (anciens clients)
+local function rangeRaw(id, unit)
+  local fn = RL.fn
+  if not fn then return nil end
+  local v
+  if RL.byName then
+    local n = RL.names[id]
+    if not n then return nil end
+    v = fn(n, unit)
+  else
+    v = fn(id, unit)
+  end
+  local f = RL.isSecret
+  if f and f(v) then RL.secret = true return nil end
+  if v == nil then return nil end
+  if v == true or v == 1 then return true end
+  if v == false or v == 0 then return false end
+  return nil
+end
+local function rangeSetup()
+  local CS = _G.C_Spell
+  RL.isSecret = rawget(_G, "issecretvalue") or false
+  if CS and CS.IsSpellInRange then RL.fn, RL.byName = CS.IsSpellInRange, false
+  elseif IsSpellInRange then
+    RL.fn, RL.byName = IsSpellInRange, true
+    RL.names = { [S.AUTO] = spellName(S.AUTO), [2973] = spellName(2973), [2974] = spellName(2974), [S.MEND] = spellName(S.MEND) }
+  else RL.fn = nil end
+end
+--- portée d'un sort sur une unité : true / false, nil = inconnu (sort absent, cible invalide, valeur secrète)
+local function spellInRange(id, unit)
+  if RL.fn == nil then rangeSetup() end
+  if RL.byName and not RL.names[id] then RL.names[id] = spellName(id) end
+  local ok, v = pcall(rangeRaw, id, unit)
+  if ok then return v end
+  return nil
+end
+M.SpellInRange = spellInRange
+--- état du voyant (pur) : shoot / melee = réponses de portée (true / false / nil), prev = état précédent,
+--- hasMin = false si le tir n'a pas de portée minimale sur ce client → "shoot" | "melee" | "dead" | nil (caché)
+function M.RangeState(shoot, melee, prev, hasMin)
+  if shoot == true then return "shoot" end
+  if melee == true then return "melee" end
+  if shoot == nil or melee == nil or hasMin == false then return nil end
+  if prev == "melee" or prev == "dead" then return "dead" end
+  return nil
+end
+--- portée minimale du Tir automatique sur ce client (lue une fois, hors combat) : nombre, ou nil si illisible
+local function readMinRange()
+  if RL.minRange ~= nil or inCombat() then return RL.minRange end
+  local CS = _G.C_Spell
+  if CS and CS.GetSpellInfo then
+    local ok, info = pcall(CS.GetSpellInfo, S.AUTO)
+    if ok and type(info) == "table" then
+      local mn, mx = _ns(info.minRange), _ns(info.maxRange)
+      if type(mn) == "number" then RL.minRange, RL.maxRange = mn, mx end
+    end
+  end
+  return RL.minRange
+end
+M.ReadMinRange = readMinRange
+--- la première lecture en combat est gardée pour le rapport d'erreurs (TreeAIDB.diag.range) : secrète ou lisible
+local function noteSample(v)
+  if RL.sampled then return end
+  RL.sampled = true
+  local db = _G.TreeAIDB
+  if type(db) ~= "table" then return end
+  db.diag = type(db.diag) == "table" and db.diag or {}
+  db.diag.range = { at = (time and time()) or 0, secret = RL.secret and true or false, value = tostring(v),
+    minRange = RL.minRange, maxRange = RL.maxRange }
+end
+local function buildRangeFrame()
+  if RL.frame or not CreateFrame or inCombat() then return RL.frame end
+  local f = CreateFrame("Frame", nil, UIParent)
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  f:SetSize(220, 30)
+  f:SetPoint("CENTER", UIParent, "CENTER", 0, -132)
+  if f.EnableMouse then f:EnableMouse(false) end
+  f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  f.text:SetPoint("TOP", f, "TOP", 0, 0)
+  f.pet = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.pet:SetPoint("TOP", f.text, "BOTTOM", 0, -2)
+  if TreeAI.Theme then pcall(TreeAI.Theme.Font, TreeAI.Theme, f.text, "M") pcall(TreeAI.Theme.Font, TreeAI.Theme, f.pet, "S") end
+  if TreeAI.RegisterMovable then pcall(TreeAI.RegisterMovable, TreeAI, f, "hunterrange", "Voyant de portée (chasseur)") end
+  f:Hide()
+  RL.frame = f
+  return f
+end
+M.BuildRangeFrame = buildRangeFrame
+local function meleeName() return (knows(2974) and spellName(2974)) or spellName(2973) or "Attaque du raptor" end
+local function showRange(state, petFar)
+  local f = RL.frame
+  if state == RL.state and petFar == RL.pet then return end
+  RL.state, RL.pet = state, petFar
+  if not f then return end
+  if not state and not petFar then f:Hide() return end
+  if state then
+    local c = RANGE_RGB[state]
+    f.text:SetText(state == "melee" and M.RANGE_TEXT.melee:format(meleeName()) or M.RANGE_TEXT[state])
+    f.text:SetTextColor(c[1], c[2], c[3])
+  else
+    f.text:SetText("")
+  end
+  f.pet:SetText(petFar and M.RANGE_TEXT.pet or "")
+  if f.SetAlpha then f:SetAlpha(state == "dead" and 1 or 0.85) end
+  f:Show()
+end
+--- un pas du voyant (minuteur de 0,2 s, combat seulement). Le moins de lectures possible : la cible est jugée
+--- hostile au changement de cible (M.RangeTarget) ; ici la portée du tir, celle du corps à corps seulement quand le
+--- tir ne porte pas, et une fois par seconde « cible morte ? » et le familier.
+function M.RangeTick()
+  local n = RL.n + 1
+  RL.n = n
+  -- même état depuis 1 s et tu ne bouges pas : une lecture par seconde ; tu bouges (tu recules pour sortir du contact)
+  -- ou l'état change : toutes les 0,2 s
+  local slow = n % 15 == 8   -- toutes les 3 s, décalé des lectures : cible morte ? familier à portée ?
+  if slow and ((UnitIsDead and UnitIsDead("target")) or not M.enabled) then return M.RangeStop() end
+  if RL.same >= 5 and not M.moving and n % 5 ~= 1 and not slow then return end
+  local shoot = rangeRaw(75, "target")
+  local melee = false
+  if shoot ~= true then
+    melee = rangeRaw(2973, "target")
+    if melee ~= true and RL.wingClip then
+      local wc = rangeRaw(2974, "target")
+      if wc == true then melee = true elseif melee == nil then melee = wc end
+    end
+  end
+  if not RL.sampled then noteSample(shoot) end
+  local state = M.RangeState(shoot, melee, RL.prev, RL.hasMin)
+  if state then RL.prev = state elseif shoot == false and melee == false then RL.prev = "gap" end
+  local petFar = RL.pet
+  if slow and RL.mend then
+    petFar = false
+    if UnitExists and UnitExists("pet") and not (UnitIsDead and UnitIsDead("pet")) then petFar = rangeRaw(S.MEND, "pet") == false end
+  end
+  if state ~= RL.state or petFar ~= RL.pet then RL.same = 0 showRange(state, petFar) elseif not slow then RL.same = RL.same + 1 end
+end
+local function rangeTickSafe()
+  local ok, err = pcall(M.RangeTick)
+  if not ok and TreeAI._errorHook then pcall(TreeAI._errorHook, err, "Hunter:portée") end
+end
+function M.RangeStart()
+  if RL.ticker or not opt("rangeLight") or not RL.frame then return end
+  -- cible attaquable et vivante (un joueur ennemi aussi : la zone morte vaut contre lui)
+  if not (UnitCanAttack and UnitCanAttack("player", "target")) or (UnitIsDead and UnitIsDead("target")) then return end
+  local CT = _G.C_Timer
+  if not (CT and CT.NewTicker) then return end
+  -- (pas de lecture rapide au début : la bête qui charge traverse la zone morte sans que tu y puisses rien ; tes
+  -- déplacements et chaque changement d'état repassent à 0,2 s)
+  RL.prev, RL.n, RL.pet, RL.same = nil, 0, false, 5
+  -- lu au plus toutes les 10 min (pas à chaque combat) : Coupure d'ailes, Guérison du familier, fonction de portée
+  local t = now()
+  if not RL.knownAt or t - RL.knownAt > 600 or t < RL.knownAt then
+    RL.knownAt = t
+    RL.wingClip, RL.mend = knows(2974), knows(S.MEND)
+    rangeSetup()
+  end
+  local mn = RL.minRange
+  RL.hasMin = nil
+  if type(mn) == "number" and mn <= 0 then RL.hasMin = false end
+  RL.ticker = CT.NewTicker(0.2, rangeTickSafe)
+end
+function M.RangeStop()
+  if RL.ticker then pcall(RL.ticker.Cancel, RL.ticker) end
+  RL.ticker, RL.prev = nil, nil
+  showRange(nil, false)
+end
+--- cible changée / entrée en combat : contre une cible hostile = minuteur ; hors combat = voyant éteint. Minuteur déjà
+--- lancé : la nouvelle cible repart sans historique (une cible amie ne « porte » pas : voyant caché au pas suivant)
+function M.RangeTarget(fight)
+  if not opt("rangeLight") then return end
+  if fight == nil then fight = inCombat() end
+  if not fight then if RL.ticker or RL.state or RL.pet then M.RangeStop() end return end
+  if RL.ticker then   -- la cible suivante : sans historique ; une cible qu'on ne peut pas attaquer éteint le voyant
+    RL.prev, RL.same, RL.n = nil, 5, 0
+    if not (UnitCanAttack and UnitCanAttack("player", "target")) then M.RangeStop() end
+    return
+  end
+  M.RangeStart()
+end
+
+---------------------------------------------------------------------------
+-- (5.2 EDGE-A) Mémoire du chasseur (compte : TreeAIDB.learn, bornée) : ce qu'une bête apprend VRAIMENT (Connaissance
+-- des bêtes), les monstres qui fuient à bas PV (émote du jeu, n° de PNJ lu dans son GUID).
+---------------------------------------------------------------------------
+local function learnDB(key)
+  local db = _G.TreeAIDB
+  if type(db) ~= "table" then return nil end
+  if type(db.learn) ~= "table" then db.learn = { v = 1 } end   -- même forme que l'export (v = 1) : jamais effacée par lui
+  local t = db.learn[key]
+  if type(t) ~= "table" then t = {} db.learn[key] = t end
+  return t
+end
+M.LearnDB = learnDB
+--- garde au plus `cap` entrées (la plus ancienne, champ `at`, part)
+local function capTable(t, cap)
+  local n, old, oldAt = 0, nil, nil
+  for k, e in pairs(t) do
+    n = n + 1
+    local at = type(e) == "table" and tonumber(e.at) or 0
+    if not oldAt or at < oldAt then old, oldAt = k, at end
+  end
+  if n > cap and old ~= nil then t[old] = nil end
+end
+local function npcOf(guid)
+  if type(guid) ~= "string" or _ns(guid) == nil then return nil end
+  return tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or guid:match("^Vehicle%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+end
+M.NpcOf = npcOf
+local function pets() return TreeAI.Data and TreeAI.Data.Pets or nil end
+local function epoch() return (time and time()) or 0 end
+
+-- techniques du familier actif (grimoire du familier, via Chercher) : gardées 30 s, relues quand le familier change
+local petKnownMemo = { at = -100 }
+local function petKnown()
+  local t = now()
+  if petKnownMemo.v and t - petKnownMemo.at < 30 and t >= petKnownMemo.at then return petKnownMemo.v, petKnownMemo.learn end
+  local F = TreeAI.Finder
+  local v = {}
+  if F and F.PetKnown and UnitExists and UnitExists("pet") then
+    local ok, r = pcall(F.PetKnown)
+    if ok and type(r) == "table" then v = r end
+  end
+  petKnownMemo.v, petKnownMemo.at = v, t
+  -- ce que la famille du familier peut apprendre (un loup n'apprend jamais Griffe) ; nil = pas de familier lu
+  local D, fam = pets(), UnitCreatureFamily and UnitExists and UnitExists("pet") and _ns(UnitCreatureFamily("pet")) or nil
+  local fid = (F and F.FamilyId and type(fam) == "string") and F.FamilyId(fam) or nil
+  local fl = D and fid and D.families and D.families[fid]
+  local set = nil
+  if fl then set = {} for _, n in ipairs(fl.learn or {}) do set[n] = true end end
+  petKnownMemo.learn = set
+  return v, set
+end
+M.PetKnownMemo = petKnown
+local function petLearnable() petKnown() return petKnownMemo.learn end
+
+--- ce qu'apprend la bête n° npc : liste { {technique, rang} }, source "lore" (vérifié, Connaissance des bêtes) |
+--- "data" (liste Classic écrite à la main, approximative : « à vérifier ») | nil (inconnu : on ne devine pas)
+function M.TeachOf(npc)
+  local L = learnDB("beasts")
+  local e = L and npc and L[npc]
+  if type(e) == "table" and type(e.teach) == "table" and #e.teach > 0 then return e.teach, "lore" end
+  local D = pets()
+  if not (D and npc) then return nil end
+  if not M._beastIdx then
+    M._beastIdx = {}
+    for _, b in ipairs(D.beasts or {}) do if b.npc then M._beastIdx[b.npc] = b end end
+  end
+  local b = M._beastIdx[npc]
+  if b and type(b.teach) == "table" and b.teach[1] then return { { b.teach[1], tonumber(b.teach[2]) or 1 } }, "data" end
+  return nil
+end
+--- ligne d'infobulle (pure) : teach, src, known = { [technique] = rang }, learnable = techniques de la famille de ton
+--- familier (nil = inconnue) → texte, gain (un rang que ton familier n'a pas et qu'il peut apprendre)
+function M.TeachText(teach, src, known, learnable)
+  if type(teach) ~= "table" or #teach == 0 then return nil end
+  local parts, gain = {}, false
+  for _, t in ipairs(teach) do
+    local have = (known or {})[t[1]] or 0
+    if t[2] > have and (not learnable or learnable[t[1]]) then
+      gain = true
+      parts[#parts + 1] = have > 0 and ("%s %d (tu as %d)"):format(t[1], t[2], have) or ("%s %d (nouveau)"):format(t[1], t[2])
+    else
+      parts[#parts + 1] = ("%s %d"):format(t[1], t[2])
+    end
+  end
+  return "Apprivoisable : " .. table.concat(parts, " · ") .. (src == "lore" and " · vérifié" or " · à vérifier"), gain
+end
+--- bête apprivoisable sous `unit` ? → npc, n° de famille, niveau (hors combat ; sinon nil)
+local function tameable(unit, guid)
+  local fam = UnitCreatureFamily and _ns(UnitCreatureFamily(unit))
+  if type(fam) ~= "string" or inCombat() or (UnitPlayerControlled and UnitPlayerControlled(unit)) then return nil end
+  local F = TreeAI.Finder
+  local fid = (F and F.FamilyId) and F.FamilyId(fam) or nil
+  if not fid then return nil end
+  return npcOf(guid or (UnitGUID and UnitGUID(unit))), fid, tonumber(_ns(UnitLevel and UnitLevel(unit))) or 0
+end
+
+-- fuyards : learn.flee[npc] = { n, f (a fui), k (tué sans fuir), at }
+local fled, fledN = {}, 0   -- [GUID] = moment (session) : cet exemplaire a fui, son kill ne compte pas « sans fuir »
+function M.FleeHint(npc)
+  local L = learnDB("flee")
+  local e = L and npc and L[npc]
+  if type(e) ~= "table" then return nil end
+  local f, k = tonumber(e.f) or 0, tonumber(e.k) or 0
+  if f < 2 or f / (f + k) < 0.3 then return nil end
+  local what = knows(S.CONC) and "Trait de choc vers 25 %" or "achève-le vite vers 25 %"
+  return ("Fuit (%d fois sur %d) : %s"):format(f, f + k, what)
+end
+function M.LearnFlee(guid, name)
+  if not opt("fleeLearn") then return end
+  local npc = npcOf(guid)
+  if not npc or fled[guid] then return end
+  if fledN > 200 then fled, fledN = {}, 0 end
+  fled[guid], fledN = now(), fledN + 1
+  local L = learnDB("flee")
+  if not L then return end
+  local e = L[npc]
+  if type(e) ~= "table" then e = { f = 0, k = 0 } L[npc] = e capTable(L, 300) end
+  e.f, e.at = (tonumber(e.f) or 0) + 1, epoch()
+  if type(name) == "string" and name ~= "" then e.n = TreeAI.Cut and TreeAI.Cut(name, 40) or name end
+  if TreeAI.UnitTipsChanged then pcall(TreeAI.UnitTipsChanged, TreeAI) end
+end
+--- un monstre est mort (Detect, message d'XP : nom seul) : « tué sans fuir » si c'est un fuyard connu qui n'a pas fui
+function M.OnKillFlee(name)
+  if not opt("fleeLearn") or type(name) ~= "string" then return end
+  local L = learnDB("flee")
+  if not (L and next(L)) then return end
+  local guid = UnitGUID and _ns(UnitGUID("target"))
+  local tname = UnitName and _ns(UnitName("target"))
+  local npc = (tname == name) and npcOf(guid) or nil
+  if not npc then for id, e in pairs(L) do if type(e) == "table" and e.n == name then npc = id break end end end
+  local e = npc and L[npc]
+  if type(e) ~= "table" or (guid and tname == name and fled[guid]) then return end
+  e.k = (tonumber(e.k) or 0) + 1
+end
+
+-- infobulle d'une unité (crochet unique du cœur, réponse gardée 3 s, hors combat) : bête qui t'apprend un rang + fuyard
+function M.UnitTip(unit, guid)
+  if not M.enabled then return nil end
+  local lines, r, g, b = {}, 0.6, 0.85, 1
+  if opt("beastTip") then
+    local npc, fid = tameable(unit, guid)
+    if fid then
+      local teach, src = M.TeachOf(npc)
+      local txt, gain = M.TeachText(teach, src, petKnown(), petLearnable())
+      if txt then lines[#lines + 1] = txt if not gain then r, g, b = 0.7, 0.7, 0.7 end end
+    end
+  end
+  if opt("fleeLearn") then
+    local h = M.FleeHint(npcOf(guid))
+    if h then lines[#lines + 1] = h end
+  end
+  if #lines == 0 then return nil end
+  return table.concat(lines, "\n"), r, g, b
+end
+
+-- patte sur la barre de nom (rang que ton familier n'a pas) et « fuit » ; jamais en combat (barres protégées)
+local badges = {}
+M._badges = badges
+local function plateBadge(unit)
+  local NP = _G.C_NamePlate
+  local plate
+  if NP and NP.GetNamePlateForUnit then local ok, p = pcall(NP.GetNamePlateForUnit, unit) if ok then plate = p end end
+  local f = badges[unit]
+  if type(plate) ~= "table" or inCombat() or not CreateFrame or (TreeAI.FrameLocked and TreeAI:FrameLocked(plate, f)) then return nil end
+  if not f then
+    f = CreateFrame("Frame", nil, UIParent)
+    if f.EnableMouse then f:EnableMouse(false) end
+    f:SetSize(14, 14)
+    f.icon = f:CreateTexture(nil, "OVERLAY")
+    f.icon:SetAllPoints(f)
+    f.icon:SetTexture("Interface\\Icons\\Ability_Hunter_BeastTaming")
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.text:SetPoint("LEFT", f, "RIGHT", 1, 0)
+    if TreeAI.Theme then pcall(TreeAI.Theme.Font, TreeAI.Theme, f.text, "S") end
+    badges[unit] = f
+  end
+  f:ClearAllPoints()
+  f:SetPoint("LEFT", plate, "RIGHT", -2, 0)
+  if f.SetFrameLevel and plate.GetFrameLevel then f:SetFrameLevel((tonumber(plate:GetFrameLevel()) or 1) + 10) end
+  return f
+end
+function M.UpdateBadge(unit)
+  local f = badges[unit]
+  if inCombat() then return f end
+  if not M.enabled or (UnitIsPlayer and UnitIsPlayer(unit)) or (UnitIsDead and UnitIsDead(unit)) then
+    if f then f:Hide() end
+    return nil
+  end
+  local guid = UnitGUID and _ns(UnitGUID(unit))
+  local paw, flee = false, nil
+  if opt("beastTip") then
+    local npc, fid = tameable(unit, guid)
+    if fid then
+      local teach, src = M.TeachOf(npc)
+      local _, gain = M.TeachText(teach, src, petKnown(), petLearnable())
+      paw = gain and true or false
+    end
+  end
+  if opt("fleeLearn") then flee = M.FleeHint(npcOf(guid)) end
+  if not (paw or flee) then if f then f:Hide() end return nil end
+  f = plateBadge(unit)
+  if not f then return nil end
+  if paw then f.icon:Show() else f.icon:Hide() end
+  f:SetWidth(paw and 14 or 1)
+  f.text:SetText(flee and "fuit" or "")
+  f:Show()
+  return f
+end
+function M.HideBadge(unit) local f = badges[unit] if f then f:Hide() end end
+
+--- Connaissance des bêtes lancée : 0,3 s après, lecture de l'infobulle de la cible (techniques, rangs) → retenu
+--- pour toujours par n° de PNJ (« vérifié ») ; la 1re fois, les lignes brutes vont dans diag.lore (format à vérifier)
+function M.OnBeastLore()
+  if not opt("beastTip") then return end
+  local npc = npcOf(UnitGUID and UnitGUID("target"))
+  if not npc then return end
+  local function read()
+    local TI = _G.C_TooltipInfo
+    if not (TI and TI.GetUnit) then return end
+    local ok, data = pcall(TI.GetUnit, "target")
+    if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return end
+    if npcOf(UnitGUID and UnitGUID("target")) ~= npc then return end
+    local raw = {}
+    for i, l in ipairs(data.lines) do
+      local tx = type(l) == "table" and _ns(l.leftText) or nil
+      if type(tx) == "string" and tx ~= "" and #raw < 12 then raw[#raw + 1] = TreeAI.Cut and TreeAI.Cut(tx, 80) or tx end
+      if i >= 30 then break end
+    end
+    local db = _G.TreeAIDB
+    if type(db) == "table" and #raw > 0 then
+      db.diag = type(db.diag) == "table" and db.diag or {}
+      if type(db.diag.lore) ~= "table" then db.diag.lore = { npc = npc, at = epoch(), lines = raw } end
+    end
+    local teach = M.ParseLore(raw)
+    if #teach == 0 then return end
+    local L = learnDB("beasts")
+    if not L then return end
+    L[npc] = { teach = teach, at = epoch(), src = "lore" }
+    capTable(L, 500)
+    if TreeAI.UnitTipsChanged then pcall(TreeAI.UnitTipsChanged, TreeAI) end
+  end
+  local CT = _G.C_Timer
+  if CT and CT.After then CT.After(0.3, function() pcall(read) end) else pcall(read) end
+end
+--- techniques + rang dans les lignes de Connaissance des bêtes (pur) : « Morsure (Rang 6) », « Morsure 6 », « Bite 6 »
+function M.ParseLore(lines)
+  local D = pets()
+  local out, seen = {}, {}
+  if not (D and D.abilities) then return out end
+  for _, tx in ipairs(lines or {}) do
+    local low = tx:lower()
+    for name in pairs(D.abilities) do
+      local a, b = low:find(name:lower(), 1, true)
+      if a and not seen[name] then
+        local r = tonumber(low:sub(b + 1, b + 14):match("(%d+)"))
+        if r and r >= 1 and r <= 12 then seen[name] = true out[#out + 1] = { name, r } end
+      end
+    end
+  end
+  table.sort(out, function(x, y) return x[1] < y[1] end)
+  return out
+end
+
+---------------------------------------------------------------------------
+-- (5.2 EDGE-A) Écurie lue (maître des écuries : C_StableInfo) et plan « apprendre un rang sans perdre ton familier ».
+-- Les étapes viennent de Chercher (Finder.TeachPlan, pur) ; chacune se coche sur un événement du jeu (liste de
+-- l'écurie, UNIT_PET, « Vous avez appris », nouveau sort). Rien n'est fait à ta place : tu ranges, tu apprivoises,
+-- tu cliques chez le maître des écuries et dans « Dressage des bêtes ».
+---------------------------------------------------------------------------
+local abilById
+local function abilityOf(id)
+  if not id then return nil end
+  if not abilById then
+    abilById = {}
+    for name, a in pairs((pets() or {}).abilities or {}) do
+      for r, sid in ipairs(a.ids or {}) do abilById[sid] = { name, r } end
+    end
+  end
+  return abilById[id]
+end
+local function petEntry(p, active)
+  if type(p) ~= "table" then return nil end
+  local ab = {}
+  for i, sid in ipairs(type(p.petAbilities) == "table" and p.petAbilities or {}) do
+    local a = abilityOf(tonumber(_ns(sid)))
+    if a and (ab[a[1]] or 0) < a[2] then ab[a[1]] = a[2] end
+    if i >= 20 then break end
+  end
+  local function s(v, n) v = _ns(v) return type(v) == "string" and (TreeAI.Cut and TreeAI.Cut(v, n) or v) or nil end
+  return { slot = tonumber(_ns(p.slotID)), name = s(p.name, 30), family = s(p.familyName, 30),
+    level = tonumber(_ns(p.level)), ab = ab, npc = tonumber(_ns(p.creatureID)), loy = tonumber(_ns(p.loyaltyLevel)),
+    active = active or nil }
+end
+--- lit l'écurie (fenêtre ouverte) : M.char.stable = { at, slots, nextCost, pets = { … } }
+function M.ReadStable()
+  if not opt("stablePlan") then return end
+  local SI = _G.C_StableInfo
+  if not (SI and SI.GetStabledPetList) then return end
+  local function call(fn) if type(fn) ~= "function" then return nil end local ok, v = pcall(fn) return ok and _ns(v) or nil end
+  local stabled, active = call(SI.GetStabledPetList), call(SI.GetActivePetList)
+  if type(stabled) ~= "table" and type(active) ~= "table" then return end
+  local st = { at = epoch(), slots = tonumber(call(SI.GetNumStableSlots)), nextCost = tonumber(call(SI.GetNextStableSlotCost)), pets = {} }
+  for _, p in ipairs(type(active) == "table" and active or {}) do local e = petEntry(p, true) if e and #st.pets < 12 then st.pets[#st.pets + 1] = e end end
+  for _, p in ipairs(type(stabled) == "table" and stabled or {}) do local e = petEntry(p, false) if e and #st.pets < 12 then st.pets[#st.pets + 1] = e end end
+  if type(M.char) == "table" then M.char.stable = st end
+  M.PlanEvent("STABLE")
+  return st
+end
+function M.Stable() return type(M.char) == "table" and type(M.char.stable) == "table" and M.char.stable or nil end
+
+local function activePet()
+  if not (UnitExists and UnitExists("pet")) then return nil end
+  local F = TreeAI.Finder
+  local fam = UnitCreatureFamily and _ns(UnitCreatureFamily("pet"))
+  return { name = UnitName and _ns(UnitName("pet")) or nil, fam = (F and F.FamilyId and fam) and F.FamilyId(fam) or nil,
+    famName = fam, ab = petKnown() }
+end
+local function plan() return type(M.char) == "table" and type(M.char.plan) == "table" and M.char.plan or nil end
+function M.PlanActive() return plan() ~= nil end
+
+--- la cible (hors combat) est une bête qui apprend un rang que ton familier n'a pas : UNE ligne, clic = le plan
+function M.CheckTeachTarget(fight)
+  if fight == nil then fight = inCombat() end
+  if not opt("stablePlan") or fight or plan() then return clear("teach") end
+  local npc, fid = tameable("target")
+  if not fid then return clear("teach") end
+  local pet = activePet()
+  local F = TreeAI.Finder
+  if not (pet and pet.name and F and F.TeachPlan) or (UnitIsDead and UnitIsDead("target")) then return clear("teach") end
+  local teach, src = M.TeachOf(npc)
+  local best
+  local learnable = petLearnable()
+  for _, t in ipairs(teach or {}) do
+    if t[2] > ((pet.ab or {})[t[1]] or 0) and (not learnable or learnable[t[1]]) and (not best or t[2] > best[2]) then best = t end
+  end
+  if not best then return clear("teach") end
+  local beast = { n = UnitName and _ns(UnitName("target")) or "cette bête", npc = npc, fam = fid }
+  local p = F.TeachPlan(best[1], best[2], { pet = pet, stable = M.Stable(), beast = beast })
+  if not p then return clear("teach") end
+  if p.useless then
+    return suggest("teach", p.useless, 1, 120, { ttl = 60, tooltip = "Ton familier en écurie l'a déjà : appelle-le et bats-toi avec lui jusqu'à « Vous avez appris »." })
+  end
+  local tip = {}
+  for i, st in ipairs(p.steps) do tip[#tip + 1] = ("%d) %s"):format(i, st.text) end
+  tip[#tip + 1] = (src == "lore" and "Rang vérifié (Connaissance des bêtes)." or "Rang approximatif : lance Connaissance des bêtes sur elle pour en être sûr.")
+  tip[#tip + 1] = "Clic : suivre ces étapes (elles se cochent toutes seules)."
+  suggest("teach", ("Apprends %s %d sans perdre ton %s : %d étapes (clic)"):format(best[1], best[2], pet.name, #p.steps), 1, 120,
+    { ttl = 60, tooltip = tip, onClick = function()
+      if type(M.char) ~= "table" then return end
+      M.char.plan = { abil = best[1], rank = best[2], beast = beast, pet = pet.name, done = {}, at = epoch(), steps = p.steps }
+      clear("teach")
+      pcall(M.SyncEvents, M)
+      M.ShowPlan()
+    end })
+end
+
+--- un événement du jeu coche une étape du plan
+function M.PlanEvent(ev, a1)
+  local pl = plan()
+  if not pl then return end
+  pl.done = type(pl.done) == "table" and pl.done or {}
+  local d = pl.done
+  if epoch() - (tonumber(pl.at) or 0) > 7200 then M.char.plan = nil clear("plan") pcall(M.SyncEvents, M) return end
+  local pet = activePet()
+  if ev == "STABLE" then
+    for _, p in ipairs((M.Stable() or {}).pets or {}) do
+      if not p.active and p.name == pl.pet then d.stable = true end
+      if p.active and p.name == pl.pet and d.learn then d.swap = true end
+    end
+  elseif ev == "UNIT_PET" then
+    petKnownMemo.at = -100
+    pet = activePet()
+    if pet and pet.name ~= pl.pet and pet.fam == (pl.beast and pl.beast.fam) then d.stable, d.tame = true, true end
+    if pet and pet.name == pl.pet and d.learn then d.swap = true end
+  elseif ev == "CHAT_MSG_SYSTEM" then
+    local msg = _ns(a1)
+    if type(msg) == "string" and msg:find(pl.abil, 1, true) and (msg:find("appris", 1, true) or msg:find("learned", 1, true)) then d.learn = true end
+  elseif ev == "LEARNED_SPELL_IN_SKILL_LINE" then
+    local id = tonumber(_ns(a1))
+    local a = abilityOf(id)
+    if (a and a[1] == pl.abil) or (id and spellName(id) == pl.abil) then d.learn = true end
+  end
+  if pet and pet.name == pl.pet and ((pet.ab or {})[pl.abil] or 0) >= pl.rank then d.train = true end
+  if d.train then M.char.plan = nil clear("plan") pcall(M.SyncEvents, M) return end
+  M.ShowPlan()
+end
+--- la ligne du plan : l'étape en cours, le détail dans l'infobulle
+function M.ShowPlan()
+  local pl = plan()
+  if not pl or type(pl.steps) ~= "table" then return clear("plan") end
+  local d, cur, tip = pl.done or {}, nil, {}
+  for i, st in ipairs(pl.steps) do
+    local ok = d[st.kind] and true or false
+    if not ok and not cur then cur = i end
+    tip[#tip + 1] = ("%d) %s%s"):format(i, st.text, ok and " (fait)" or "")
+  end
+  if not cur then return clear("plan") end
+  local st = pl.steps[cur]
+  tip[#tip + 1] = "Les étapes se cochent toutes seules (écurie, nouveau familier, « Vous avez appris »)."
+  local F = TreeAI.Finder
+  suggest("plan", ("%s %d (étape %d/%d) : %s"):format(pl.abil, pl.rank, cur, #pl.steps, st.text), 2, 300,
+    { ttl = 900, tooltip = tip, onClick = (st.kind == "tame" and F and F.GoToBeast) and function()
+      pcall(F.GoToBeast, pl.beast and pl.beast.npc)
+    end or nil })
 end
 
 ---------------------------------------------------------------------------
@@ -1125,15 +1787,19 @@ local EVENTS = {
   "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START",
   "UNIT_AURA", "PLAYER_LOGOUT", "PLAYER_LEAVING_WORLD", "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING",
   "PLAYER_SWING", "CHAT_MSG_MONSTER_EMOTE",
+  "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "CHAT_MSG_SYSTEM", "LEARNED_SPELL_IN_SKILL_LINE",
 }
 
 -- (5.1 CLEAN) chaque événement n'est écouté que si une aide allumée s'en sert : au défaut (familier, munitions, aspect
 -- dangereux en combat), ni les déplacements, ni les sorts, ni les auras de tout le groupe ne passent par le module
 local EVENT_NEED = {
   START_AUTOREPEAT_SPELL = "bar", STOP_AUTOREPEAT_SPELL = "bar", PLAYER_SWING = "bar", UNIT_SPELLCAST_START = "bar",
-  PLAYER_STARTED_MOVING = "bar", PLAYER_STOPPED_MOVING = "bar",
-  UNIT_SPELLCAST_SUCCEEDED = "cast", UNIT_AURA = "pullTips", PLAYER_TARGET_CHANGED = "pullTips",
-  CHAT_MSG_MONSTER_EMOTE = "fleeAlert",
+  PLAYER_STARTED_MOVING = "move", PLAYER_STOPPED_MOVING = "move",
+  UNIT_SPELLCAST_SUCCEEDED = "cast", UNIT_AURA = "pullTips", PLAYER_TARGET_CHANGED = "target",
+  CHAT_MSG_MONSTER_EMOTE = "flee",
+  -- (5.2 EDGE-A) écurie lue à l'ouverture ; message « Vous avez appris » et nouveau sort seulement pendant un plan
+  PET_STABLE_SHOW = "stablePlan", PET_STABLE_UPDATE = "stablePlan", PET_STABLE_CLOSED = "stablePlan",
+  CHAT_MSG_SYSTEM = "plan", LEARNED_SPELL_IN_SKILL_LINE = "plan",
 }
 M.EVENT_NEED = EVENT_NEED
 -- événements d'unité : le joueur et son familier seulement (filtrés par le jeu avec RegisterUnitEvent)
@@ -1141,13 +1807,21 @@ local UNIT_ONLY = { UNIT_PET = { "player" }, UNIT_HAPPINESS = { "pet" }, UNIT_IN
   UNIT_SPELLCAST_SUCCEEDED = { "player" }, UNIT_SPELLCAST_START = { "player" }, UNIT_AURA = { "player" } }
 local function needOn(need)
   if not need then return true end
-  if need == "cast" then return (opt("bar") or opt("trapBar") or opt("fdTimer") or opt("pullTips")) and true or false end
+  -- (5.2 EDGE-A) Connaissance des bêtes : écouté aussi pour elle seule (chemin court en tête de M:OnEvent)
+  if need == "cast" then return (opt("bar") or opt("trapBar") or opt("fdTimer") or opt("pullTips") or (opt("beastTip") and not inCombat())) and true or false end
+  -- (5.2 EDGE-A) déplacements : pour la barre de tir, ou EN COMBAT pour le voyant de portée (M.CombatEvents)
+  if need == "move" then return (opt("bar") or (opt("rangeLight") and inCombat())) and true or false end
+  if need == "target" then return (opt("pullTips") or opt("rangeLight") or opt("stablePlan")) and true or false end
+  if need == "flee" then return (opt("fleeAlert") or opt("fleeLearn")) and true or false end
+  if need == "plan" then return (opt("stablePlan") and M.PlanActive and M.PlanActive()) and true or false end
   return opt(need) and true or false
 end
 --- (5.1 CLEAN) (dés)inscrit les événements selon les aides allumées ; rappelé quand une option change
 function M:SyncEvents()
   if not (frame and self.enabled) then return end
   M._evOn = M._evOn or {}
+  -- (5.2 EDGE-A) sorts du joueur écoutés pour Connaissance des bêtes seule : chemin court (pas de barre de tir…)
+  M._castFull = (opt("bar") or opt("trapBar") or opt("fdTimer") or opt("pullTips")) and true or false
   for _, e in ipairs(EVENTS) do
     local want = needOn(EVENT_NEED[e]) and not (M._flow and (e == "BAG_UPDATE_DELAYED" or e == "UNIT_INVENTORY_CHANGED"))
       and not (TreeAI.EventAllowed and not TreeAI:EventAllowed(e))
@@ -1163,14 +1837,53 @@ function M:SyncEvents()
   end
 end
 
+--- (5.2 EDGE-A) entrée / sortie de combat : les seuls événements qui en dépendent, inscrits / retirés directement
+--- (pas toute la liste) : déplacements en combat (voyant de portée), sorts du joueur hors combat (Connaissance des bêtes)
+local function toggle(e, want)
+  if not frame or not M._evOn or (not want) == (not M._evOn[e]) then return end
+  if want then
+    if e == "UNIT_SPELLCAST_SUCCEEDED" and frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, e, "player")
+    else pcall(frame.RegisterEvent, frame, e) end
+    M._evOn[e] = true
+  else
+    pcall(frame.UnregisterEvent, frame, e)
+    M._evOn[e] = nil
+  end
+end
+function M.CombatEvents(fight)
+  local d = settings() or DEFAULTS
+  if d.rangeLight and not d.bar then
+    toggle("PLAYER_STARTED_MOVING", fight) toggle("PLAYER_STOPPED_MOVING", fight)
+    if not fight then M.moving = false end
+  end
+  if d.beastTip and not M._castFull then toggle("UNIT_SPELLCAST_SUCCEEDED", not fight) end
+end
 local UNIT_EVENTS = { UNIT_PET = true, UNIT_HAPPINESS = true, UNIT_INVENTORY_CHANGED = true,
   UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_START = true, UNIT_AURA = true }
 local coal = { till = -1, pending = false }   -- (4.4 SMART) événements regroupés (voir la fin de M:OnEvent)
 local combatTicker
 function M:OnEvent(ev, ...)
-  if ev == "PLAYER_STARTED_MOVING" then M.moving = true return end   -- barre de tir : « Ne bouge pas ! »
+  if ev == "PLAYER_TARGET_CHANGED" then   -- (5.2 EDGE-A) en tête : 4 à 6 par combat
+    local d = settings() or DEFAULTS
+    if d.pullTips then self:CheckMark(); self:CheckAspect() end
+    local fight = inCombat()
+    if d.rangeLight then M.RangeTarget(fight) end
+    if d.stablePlan and (lastSaid.teach ~= nil or not fight) then M.CheckTeachTarget(fight) end
+    return
+  end
+  if ev == "PLAYER_STARTED_MOVING" then M.moving = true RL.same = 0 return end   -- barre de tir : « Ne bouge pas ! » ; voyant de portée
+  if ev == "UNIT_SPELLCAST_SUCCEEDED" and not M._castFull then   -- (5.2 EDGE-A) seule Connaissance des bêtes compte
+    local unit, _, sid = ...
+    if unit == "player" and _ns(sid) == S.LORE then M.OnBeastLore() end
+    return
+  end
   if ev == "PLAYER_STOPPED_MOVING" then M.moving = false return end
-  if ev == "UNIT_PET" or ev == "PET_BAR_UPDATE" then abilityMemo.at, foodMemo.at = -100, -100 end   -- autre familier
+  if ev == "UNIT_PET" or ev == "PET_BAR_UPDATE" then abilityMemo.at, foodMemo.at, petKnownMemo.at = -100, -100, -100 end   -- autre familier
+  -- (5.2 EDGE-A) écurie (fenêtre du maître des écuries) et étapes du plan « apprendre un rang »
+  if ev == "PET_STABLE_SHOW" or ev == "PET_STABLE_UPDATE" then return M.ReadStable() end
+  if ev == "PET_STABLE_CLOSED" then return end
+  if ev == "CHAT_MSG_SYSTEM" or ev == "LEARNED_SPELL_IN_SKILL_LINE" then return M.PlanEvent(ev, ...) end
+  if ev == "UNIT_PET" and (...) == "player" and M.PlanActive() then M.PlanEvent(ev) end
   if ev == "BAG_UPDATE_DELAYED" or ev == "UNIT_INVENTORY_CHANGED" or ev == "PLAYER_REGEN_DISABLED" then   -- munitions relues
     ammoMemo.at, ammoMemo.ooc = -100, false
   end
@@ -1185,7 +1898,7 @@ function M:OnEvent(ev, ...)
       return
     end
   end
-  if ev == "BAG_UPDATE_DELAYED" or ev == "UNIT_INVENTORY_CHANGED" or ev == "PLAYER_ENTERING_WORLD" then bagCache = nil end
+  if ev == "BAG_UPDATE_DELAYED" or ev == "UNIT_INVENTORY_CHANGED" or ev == "PLAYER_ENTERING_WORLD" then bagsChanged() end
   if ev == "PLAYER_SWING" then return self:OnSwing(...) end
   if ev == "CHAT_MSG_MONSTER_EMOTE" then return self:OnMonsterEmote(...) end
   if ev == "START_AUTOREPEAT_SPELL" then autoOn = true; buildBar(); return end
@@ -1195,6 +1908,7 @@ function M:OnEvent(ev, ...)
     if unit ~= "player" then return end
     spellID = pub(spellID)
     if spellID == S.AUTO then return self:OnAutoShot() end
+    if spellID == S.LORE then return M.OnBeastLore() end
     if spellID == S.FEIGN or (spellID and spellName(spellID) == spellName(S.FEIGN)) then fdAt = now() self:OnFeign() return end
     local tn = isTrap(spellID)
     if tn then self:OnTrapCast(tn) end
@@ -1206,15 +1920,21 @@ function M:OnEvent(ev, ...)
     return
   end
   if ev == "PLAYER_LOGOUT" or ev == "PLAYER_LEAVING_WORLD" then return pcall(self.Snapshot, self) end
-  if ev == "PLAYER_TARGET_CHANGED" then self:CheckMark(); self:CheckAspect(); return end
   if ev == "PLAYER_REGEN_DISABLED" then
     if trap then trap.fight = true end
     clear("mark")
     combatTicker(true)
     self:CheckAspect()
+    M.CombatEvents(true)
+    M.RangeTarget(true)
     return
   end
-  if ev == "PLAYER_REGEN_ENABLED" then combatTicker(false) self:OnLeaveCombat() end
+  if ev == "PLAYER_REGEN_ENABLED" then
+    combatTicker(false) self:OnLeaveCombat()
+    M.RangeStop()
+    M.CombatEvents(false)
+    if opt("rangeLight") then buildRangeFrame() readMinRange() end
+  end
   -- (4.4 SMART) rafales (sacs, inventaire, bonheur / barre du familier : 5 à 20 par combat ou par butin) : le premier
   -- événement est traité tout de suite, les suivants des 0,4 s qui suivent en UN seul passage à la fin de la fenêtre
   -- (5.1 CLEAN) avec le flux des sacs du cœur, les flèches tirées pendant le combat arrivent par M:OnBagsChanged
@@ -1240,8 +1960,9 @@ function M:OnEvent(ev, ...)
 end
 M.COALESCE = 0.4
 --- les sacs ont changé (flux regroupé du cœur) : munitions recomptées, nourriture du familier relue si elle sert
-function M:OnBagsChanged()
-  ammoMemo.at, ammoMemo.ooc, bagCache, foodMemo.at = -100, false, nil, -100
+function M:OnBagsChanged(info)
+  ammoMemo.at, ammoMemo.ooc, foodMemo.at = -100, false, -100
+  bagsChanged(info)
   self:CheckAmmo()
   if lastSaid.hungry then self:CheckPet() end   -- la ligne « Nourris ton familier » nomme la nourriture du sac
   self:PushTab()
@@ -1274,10 +1995,32 @@ function M:Enable()
   local flow = type(TreeAI.OnBags) == "function"
   if flow and not M._bagFlow then
     M._bagFlow = true
-    pcall(TreeAI.OnBags, TreeAI, M, function() if M.enabled then pcall(M.OnBagsChanged, M) end end)
+    pcall(TreeAI.OnBags, TreeAI, M, function(_, info) if M.enabled then pcall(M.OnBagsChanged, M, info) end end)
   end
   M._flow, M._evOn = flow, {}
   M:SyncEvents()
+  -- (5.2 EDGE-A) voyant de portée (cadre construit hors combat), infobulles et barres de nom des bêtes / fuyards,
+  -- kills de Detect (fuyards « tués sans fuir »)
+  if opt("rangeLight") and not inCombat() then buildRangeFrame() readMinRange() end
+  if not M._tipHooked and TreeAI.OnUnitTip then
+    M._tipHooked = true
+    pcall(TreeAI.OnUnitTip, TreeAI, M, function(_, unit, _, guid) return M.UnitTip(unit, guid) end)
+  end
+  if not M._plateHooked and TreeAI.OnPlates then
+    M._plateHooked = true
+    pcall(TreeAI.OnPlates, TreeAI, M, function(_, units)
+      if not M.enabled or inCombat() or not (opt("beastTip") or opt("fleeLearn")) then return end
+      for u in pairs(units) do M.UpdateBadge(u) end
+    end, function(_, u) M.HideBadge(u) end)
+  end
+  local Dt = TreeAI.Detect
+  if not M._killHooked and type(Dt) == "table" and type(Dt.OnChange) == "function" then
+    M._killHooked = true
+    pcall(Dt.OnChange, Dt, function(kind, data)
+      if kind == "kill" and M.enabled and type(data) == "table" then pcall(M.OnKillFlee, data.name) end
+    end)
+  end
+  if M.PlanActive() then pcall(M.ShowPlan) end
   frame:SetScript("OnEvent", function(_, ev, ...)
     local ok, err = pcall(M.OnEvent, M, ev, ...)
     if not ok and TreeAI.Debug then pcall(TreeAI.Debug, TreeAI, "Hunter: " .. tostring(err)) end
@@ -1332,6 +2075,8 @@ function M:OnDisable()
   if self._fullTicker then self._fullTicker:Cancel(); self._fullTicker = nil end
   if bar then bar:Hide() end
   if trapBar then trapBar:Hide() end
+  pcall(M.RangeStop)
+  for _, f in pairs(M._badges or {}) do f:Hide() end
   trap = nil
   if TreeAI.SetTabLines and TreeAI.tabs and TreeAI.tabs[TAB] then pcall(TreeAI.SetTabLines, TreeAI, TAB, {}, "Hunter") end
   tabSig = nil
@@ -1341,6 +2086,12 @@ function M:OnOptionChanged(key, value)
   if key == "bar" and not value and bar then bar:Hide() end
   if key == "pullTips" and not value then clear("mark") clear("aspect") end
   if key == "fleeAlert" and not value then clear("flee") end
+  if key == "rangeLight" then if value then if not inCombat() then buildRangeFrame() end M.RangeTarget() else M.RangeStop() end end
+  if (key == "beastTip" or key == "fleeLearn") then
+    if TreeAI.UnitTipsChanged then pcall(TreeAI.UnitTipsChanged, TreeAI) end
+    if not value then for u in pairs(M._badges or {}) do pcall(M.UpdateBadge, u) end end
+  end
+  if key == "stablePlan" and not value then clear("teach") clear("plan") end
   if (key == "trapBar" or key == "fdTimer") and not value and trapBar then M:TrapTick() end
   if key == "tab" then
     tabSig = nil
@@ -1353,7 +2104,7 @@ end
 
 -- Déclaration auprès du cœur (agent B) : défauts, classe, options auto-rendues.
 M.defaults = { enabled = true, bar = false, pullTips = false, trapBar = false, fdTimer = false, fleeAlert = false,
-  ammoWarn = 200, tab = false }
+  ammoWarn = 200, tab = false, rangeLight = true, beastTip = true, fleeLearn = true, stablePlan = true }
 M.classes = { HUNTER = true }
 M.title = "Chasseur"
 M.options = {
@@ -1363,6 +2114,10 @@ M.options = {
   { key = "trapBar", type = "toggle", label = "Barre de piège : posé, recharge (mode édition pour déplacer)" },
   { key = "fdTimer", type = "toggle", label = "Feindre la mort : recharge de 30 s dans la barre de piège" },
   { key = "fleeAlert", type = "toggle", label = "Alerte « ennemi qui fuit » (il ramène des amis)" },
+  { key = "rangeLight", type = "toggle", label = "Voyant de portée en combat : à portée de tir, zone morte, au contact, familier trop loin" },
+  { key = "beastTip", type = "toggle", label = "Bêtes : le rang qu'elles apprennent à ton familier (infobulle, patte sur la barre de nom)" },
+  { key = "fleeLearn", type = "toggle", label = "Fuyards : retenir les monstres qui fuient à bas PV (infobulle)" },
+  { key = "stablePlan", type = "toggle", label = "Écurie : retenir tes familiers et le plan pour apprendre un rang sans perdre le tien" },
   { key = "ammoWarn", type = "range", label = "Alerte munitions sous", min = 50, max = 2000, step = 50 },
 }
 

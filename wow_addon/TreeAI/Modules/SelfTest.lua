@@ -250,8 +250,12 @@ add("secrets", "Valeurs secrètes (combat)", function()
   if type(rawget(G, "issecretvalue")) ~= "function" then return "na", "client sans valeurs secrètes" end
   local hp = try(G.UnitHealth, "player")
   local tgt = try(G.UnitExists, "target") and try(G.UnitHealth, "target")
-  return "ok", ("issecretvalue présent · tes PV %s · PV cible %s%s"):format(secret(hp) and "secrets" or "lisibles",
-    tgt == nil and "-" or (secret(tgt) and "secrets" or "lisibles"), T:InCombat() and " (en combat)" or " (hors combat)")
+  -- (5.2 EDGE-A) voyant de portée du chasseur : la portée du Tir automatique reste-t-elle lisible en combat ?
+  local CS = rawget(G, "C_Spell")
+  local rng = (tgt ~= nil and CS and type(CS.IsSpellInRange) == "function") and try(CS.IsSpellInRange, 75, "target") or nil
+  return "ok", ("issecretvalue présent · tes PV %s · PV cible %s · portée tir %s%s"):format(secret(hp) and "secrets" or "lisibles",
+    tgt == nil and "-" or (secret(tgt) and "secrets" or "lisibles"), secret(rng) and "secrète" or (rng == nil and "-" or "lisible"),
+    T:InCombat() and " (en combat)" or " (hors combat)")
 end)
 
 add("combatlog", "Journal de combat (CLEU)", function()

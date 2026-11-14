@@ -177,6 +177,15 @@ M.PROBE = {
   { "issecretvalue", exists = true }, { "C_NamePlate.GetNamePlates", exists = true }, { "C_NamePlate.GetNamePlateForUnit", exists = true },
   { "C_UnitAuras.GetAuraDataByIndex", exists = true }, { "UnitAura", exists = true }, { "C_AddOns.GetAddOnMetadata", exists = true },
   { "C_Timer.After", exists = true }, { "debugprofilestop" }, { "GetNumGroupMembers" }, { "C_CombatLog.IsCombatLogRestricted" },
+  -- (5.2 EDGE-A) ce que supposent le voyant de portée, l'écurie, le pistage, les rares, les cimetières, les buffs
+  { section = "Edge" },
+  { "C_Spell.IsSpellInRange", 75, "target" }, { "C_Spell.IsSpellInRange", 2973, "target" }, { "C_Spell.IsSpellInRange", 136, "pet" },
+  { "C_TooltipInfo.GetUnit", "target" }, { "UnitCreatureType", "target" }, { "UnitIsTapDenied", "target" },
+  { "C_StableInfo.GetNumStablePets" }, { "C_StableInfo.GetStabledPetList" }, { "C_StableInfo.GetActivePetList" },
+  { "C_StableInfo.GetNumStableSlots" }, { "C_StableInfo.GetNextStableSlotCost" },
+  { "C_Minimap.GetNumTrackingTypes" }, { "C_Minimap.GetTrackingInfo", 1 }, { "C_Minimap.SetTracking", exists = true },
+  { "C_VignetteInfo.GetVignettes" }, { "C_VignetteInfo.GetHealthPercent", exists = true },
+  { "C_DeathInfo.GetGraveyardsForMap", "map" }, { "C_UnitAuras.GetAuraDataByIndex", "player", 1, "HELPFUL" },
 }
 function M.ProbeAPI()
   local out = {}
@@ -188,6 +197,11 @@ function M.ProbeAPI()
       if type(info) == "table" and not info.isHeader and info.questID and not secret(info.questID) then quest = info.questID break end
     end
   end
+  -- (5.2 EDGE-A) argument « map » : la carte où tu es (C_Map.GetBestMapForUnit), comme « quest » ci-dessus
+  local CMap = rawget(G, "C_Map")
+  local mapID = type(CMap) == "table" and type(CMap.GetBestMapForUnit) == "function" and try(CMap.GetBestMapForUnit, "player") or nil
+  if secret(mapID) then mapID = nil end
+  mapID = tonumber(mapID)
   for _, e in ipairs(M.PROBE) do
     local path = e[1]
     if e.section then
@@ -203,10 +217,11 @@ function M.ProbeAPI()
         for i = 2, #e do
           local a = e[i]
           if a == "quest" then a = quest if not a then skip = true end end
+          if a == "map" then a = mapID if not a then skip = true end end
           args[#args + 1] = a
         end
         if skip then
-          out[#out + 1] = path .. " : présente (journal vide : pas appelée)"
+          out[#out + 1] = path .. " : présente (" .. (e[2] == "map" and "carte inconnue" or "journal vide") .. " : pas appelée)"
         else
           local r = { packN(pcall(fn, unpack(args, 1, #args))) }
           if not r[1] then

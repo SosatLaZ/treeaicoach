@@ -26,6 +26,7 @@ return function(M, ctx)
   M.SetBagItem(0, 5, 9105, 5)
   M.SetBagItem(0, 6, 9106, 1)
   M.SetBagItem(1, 1, 9101, 1)
+  for b = 0, 4 do ctx.fire("BAG_UPDATE", b) end   -- (5.2 EDGE-A) comme le vrai jeu : chaque sac changé est annoncé
 
   -- quest log: ids are 1000 + index (headers count) -------------------------------------------------
   M.quests = {
