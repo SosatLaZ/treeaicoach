@@ -240,6 +240,7 @@ function S:AimCorpse(map, x, y)
 end
 function S:ReleaseCorpse()
   self:Clear("corpse")
+  self:Clear("release")
   self:Clear("death")
   self.dead = nil
   local Cm = compass()
@@ -257,12 +258,74 @@ function S:ReleaseCorpse()
   self.aim, self.prevCustom = nil, nil
 end
 
+-- (5.2 EDGE-A) cimetières exacts : C_DeathInfo.GetGraveyardsForMap (position, nom), lus une fois par carte. Mort,
+-- pas encore libéré : le cimetière le plus proche de ton corps = là où ton fantôme apparaîtra → la vraie course au
+-- corps (et le choix gardien des esprits) AVANT de te libérer. Après la libération, ta position de fantôme fait foi.
+local gyCache, gyN = {}, 0
+function S.Graveyards(map)
+  map = tonumber(map)
+  if not map then return nil end
+  local c = gyCache[map]
+  if c ~= nil then return c or nil end
+  local f = C("C_DeathInfo", "GetGraveyardsForMap")
+  local list = f and try(f, map)
+  local out = {}
+  for i, g in ipairs(type(list) == "table" and list or {}) do
+    if type(g) == "table" then
+      local gx, gy = xyOf(g.position)
+      gx, gy = _ns(gx), _ns(gy)
+      if tonumber(gx) and tonumber(gy) and (gx > 0 or gy > 0) then
+        out[#out + 1] = { x = gx * 100, y = gy * 100, name = type(_ns(g.name)) == "string" and g.name or nil, id = _ns(g.graveyardID) }
+      end
+    end
+    if i >= 30 then break end
+  end
+  if gyN > 60 then gyCache, gyN = {}, 0 end
+  gyCache[map], gyN = (#out > 0) and out or false, gyN + 1
+  return #out > 0 and out or nil
+end
+--- cimetière le plus proche d'un point (map, x, y en %) → { name, x, y }, distance (yd) ; nil si la liste est vide
+function S.NearestGraveyard(map, x, y)
+  local best, bd
+  for _, g in ipairs(S.Graveyards(map) or {}) do
+    local d = dist(map, x, y, map, g.x, g.y)
+    if d and (not bd or d < bd) then best, bd = g, d end
+  end
+  return best, bd
+end
+--- mort, pas libéré : « Si tu te libères : cimetière à 1,1 km de ton corps, ≈ 40 s de fantôme » (+ gardien si mieux)
+function S:CheckRelease(step)
+  local d = self.dead
+  if not (cfg("death") and d and d.map) then self:Clear("release") return end
+  local gy, dGC = S.NearestGraveyard(d.map, d.x, d.y)
+  if not gy then self:Clear("release") return end
+  local speed = runSpeed()
+  local text = fmt("Si tu te libères : cimetière à %s de ton corps, ≈ %s de fantôme", E.Meters(dGC), E.Eta(dGC / speed))
+  local tips = { gy.name and ("Cimetière : " .. gy.name) or "Cimetière le plus proche de ton corps (liste du jeu)." }
+  if step then
+    local dCN = dist(d.map, d.x, d.y, step.map, step.x, step.y)
+    local dGN = dist(d.map, gy.x, gy.y, step.map, step.x, step.y)
+    if dCN and dGN then
+      local lvl = try(G("UnitLevel"), "player") or 1
+      local choice, gain, sick = E.DeathChoice(lvl, dGC, dCN, dGN, speed, S.FightSoon(step))
+      if choice == "spirit" and gain >= E.DEATH_MIN_GAIN then
+        text = text .. " — mieux : gardien des esprits"
+        tips[#tips + 1] = E.DeathText(gain, sick)
+      end
+    end
+  end
+  self:Suggest("release", text, 3, { ttl = 8, death = true, sound = false, cooldown = 600, topic = "corpse",
+    tooltip = table.concat(tips, "\n") })
+end
+
 function S:CheckDeath(st, step, map, x, y)
   if not st.ghost then
+    if st.dead then self:CheckRelease(step) else self:Clear("release") end
     if self.aim or self.dead and not st.dead then self:ReleaseCorpse() end
     self:Clear("corpse") self:Clear("death")
     return
   end
+  self:Clear("release")
   local cm, cx, cy = self:CorpsePos(map)
   local dMC = cm and dist(map, x, y, cm, cx, cy)
   if not dMC then self:Clear("corpse") self:Clear("death") return end

@@ -1745,6 +1745,14 @@ function M:OnEvent(m, ev, a)
   elseif (ev == "go" or ev == "vote" or ev == "ballot" or ev == "plan") and self.Join then
     local f = self.Join[({ go = "OnGo", vote = "OnVote", ballot = "OnBallot", plan = "OnPlan" })[ev]]
     if f then f(m, a) end
+  elseif ev == "rare" then   -- (5.2 EDGE-A) un ami TreeAI a repéré un rare : n° de PNJ, carte, position ‰, nom (bornés)
+    local npc, map = int(a[2], 1, 10000000, nil), int(a[3], 1, 100000, nil)
+    local x, y = tonumber(a[4]), tonumber(a[5])
+    local Dt = T.Detect
+    if npc and map and x and y and x >= 0 and x <= 1000 and y >= 0 and y <= 1000 and type(Dt) == "table"
+        and type(Dt.OnFriendRare) == "function" then
+      call(Dt.OnFriendRare, m.name, npc, map, x / 1000, y / 1000, clean(a[6], 40))
+    end
   elseif ev == "ask" then
     local id = int(a[2], 1, 1000000, nil)
     if id then self:OnReadyAsk(m.name, id) end

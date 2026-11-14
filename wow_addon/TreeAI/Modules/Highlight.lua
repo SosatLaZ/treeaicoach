@@ -38,7 +38,7 @@ local M = T:RegisterModule("Highlight", {
     thirdParty = true,
     colNeed = 7, colDone = 2, colStarter = 1, colUpcoming = 4, colMob = 7, uselessDim = 6,
     loot = true, roll = true,
-    plates = true, plateDrops = true, plateTooltipScan = true, target = true,
+    plates = true, plateDrops = true, plateTooltipScan = true, target = true, plateTapped = true, aggroTip = false,
     compass = true,
     tooltip = true, tooltipWithQuestie = false,
   },
@@ -66,6 +66,8 @@ local M = T:RegisterModule("Highlight", {
     { key = "plates", type = "toggle", label = "Barres de nom : monstres à tuer", section = "Monstres" },
     { key = "plateDrops", type = "toggle", label = "Barres de nom : monstres qui lâchent l'objet (+ taux mesuré)" },
     { key = "plateTooltipScan", type = "toggle", label = "Lire l'infobulle du monstre (hors combat)" },
+    { key = "plateTapped", type = "toggle", label = "Barres de nom : icône assombrie sur un monstre déjà tapé par un autre" },
+    { key = "aggroTip", type = "toggle", label = "Infobulle : rayon d'aggro estimé d'un monstre hostile (règle Classic, à vérifier sur Forever)" },
     { key = "target", type = "toggle", label = "Badge sur le cadre de cible" },
     { key = "compass", type = "toggle", label = "Boussole : pulsation quand un objectif est proche", section = "Monde" },
     { key = "tooltip", type = "toggle", label = "Infobulles : « Quête : X — encore 4 » (hors combat)", section = "Infobulles" },
@@ -1201,10 +1203,38 @@ function M.UpdatePlate(unit)
     elseif f.ag.Stop then f.ag:Stop() end
   end
   softHidden[f] = nil
-  if f.SetAlpha then f:SetAlpha(1) end
+  -- (5.2 EDGE-A) déjà tapé par un autre (le jeu le dit : UnitIsTapDenied, sans secret) : icône assombrie, va au suivant
+  local tapped = on("plateTapped") and sv(try(G.UnitIsTapDenied, unit)) and true or false
+  if f.SetAlpha then f:SetAlpha(tapped and M.TAPPED_ALPHA or 1) end
   f:Show()
-  plateInfo[unit] = { e = e, how = how, name = sv(try(G.UnitName, unit)) }
+  plateInfo[unit] = { e = e, how = how, name = sv(try(G.UnitName, unit)), tapped = tapped }
   return f, e, how
+end
+M.TAPPED_ALPHA = 0.35
+--- (5.2 EDGE-A) UNIT_FLAGS d'une barre marquée : seulement la transparence (permis en combat, comme PvPMark)
+function M.UpdateTap(unit)
+  local f, pi = plates[unit], plateInfo[unit]
+  if not (f and pi) or not on("plateTapped") then return end
+  local tapped = sv(try(G.UnitIsTapDenied, unit)) and true or false
+  if tapped == pi.tapped then return end
+  pi.tapped = tapped
+  if f.SetAlpha then f:SetAlpha(tapped and M.TAPPED_ALPHA or 1) end
+end
+--- (5.2 EDGE-A, option) rayon d'aggro estimé (pur) : règle Classic publique, ~20 m à niveau égal, 1 de moins par
+--- niveau d'écart en ta faveur, de 5 à 45 ; rien pour un niveau illisible
+function M.AggroRadius(myLvl, mobLvl)
+  myLvl, mobLvl = tonumber(myLvl), tonumber(mobLvl)
+  if not (myLvl and mobLvl) or mobLvl <= 0 then return nil end
+  return math.max(5, math.min(45, 20 - (myLvl - mobLvl)))
+end
+function M.AggroTipLine(unit)
+  if not on("aggroTip") or inCombat() or not M:IsEnabled() then return nil end
+  if try(G.UnitIsPlayer, unit) or sv(try(G.UnitIsDead, unit)) then return nil end
+  local react = tonumber(sv(try(G.UnitReaction, unit, "player")))
+  if not react or react > 3 then return nil end   -- neutre / amical : il n'attaque pas tout seul
+  local r = M.AggroRadius(sv(try(G.UnitLevel, "player")), sv(try(G.UnitLevel, unit)))
+  if not r then return nil end
+  return ("Aggro à ~%d m (estimé, règle Classic)"):format(math.floor(r * 0.9144 + 0.5)), 1, 0.55, 0.4
 end
 M.Plates = function() return plates, plateInfo end
 
@@ -1379,8 +1409,15 @@ function M.TooltipGlow(tt, kind, r, g, b)
   GL.Ants(tipGlow, r, g, b, 1, (tonumber(meth(tt, "GetWidth")) or 250) + 80, (tonumber(meth(tt, "GetHeight")) or 80) + 160)
   return tipGlow
 end
---- la ligne d'infobulle d'une unité (texte, r, g, b) ou rien
+--- la ligne d'infobulle d'une unité (texte, r, g, b) ou rien ; (5.2 EDGE-A) + le rayon d'aggro estimé (option)
 function M.UnitTipLine(unit)
+  local q, r, g, b = M.QuestTipLine(unit)
+  local a, ar, ag, ab = M.AggroTipLine(unit)
+  if q and a then return q .. "\n" .. a, r, g, b end
+  if q then return q, r, g, b end
+  return a, ar, ag, ab
+end
+function M.QuestTipLine(unit)
   if not M.TooltipActive() or inCombat() then return nil end
   if not try(G.UnitExists, unit) then return nil end
   local e, how = M.UnitObjective(unit)
@@ -1558,6 +1595,13 @@ function M:OnEnable()
     self:RegisterEvent("PLAYER_TARGET_CHANGED", function() M.UpdateTarget() end)
   end
   self:RegisterEvent("PLAYER_REGEN_ENABLED", function() tipScanCache = {} schedule("rebuild", 0.5) end)
+  -- (5.2 EDGE-A) un monstre de quête tapé / libéré : UNIT_FLAGS de sa barre, sur notre propre cadre (rien au cœur, O(1))
+  if not M._flagFrame and G.CreateFrame then
+    local ff = G.CreateFrame("Frame")
+    ff:SetScript("OnEvent", function(_, _, u) if type(u) == "string" and plateInfo[u] then M.UpdateTap(u) end end)
+    M._flagFrame = ff
+  end
+  if M._flagFrame then M._flagFrame:RegisterEvent("UNIT_FLAGS") end
   self:RegisterEvent("LOOT_OPENED", function() M.CheckLoot() end)
   self:RegisterEvent("LOOT_SLOT_CLEARED", function() M.CheckLoot() end)
   self:RegisterEvent("LOOT_CLOSED", function() M.OnLootClosed() end)
@@ -1570,6 +1614,7 @@ function M:OnEnable()
 end
 
 function M:OnDisable()
+  if M._flagFrame then M._flagFrame:UnregisterEvent("UNIT_FLAGS") end
   for btn in pairs(overlays) do hideOverlay(btn) end
   for u in pairs(plates) do M.RemovePlate(u) end
   if badge then badge:Hide() end
@@ -1578,6 +1623,7 @@ function M:OnDisable()
 end
 
 function M:OnOptionChanged()
+  if T.UnitTipsChanged then T:UnitTipsChanged() end
   kindCache, guidCache = {}, {}
   schedule("rebuild", 0.1)
 end

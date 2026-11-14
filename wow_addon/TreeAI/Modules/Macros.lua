@@ -2588,6 +2588,31 @@ function CLICK_SRC.rare()
   if not name then return nil, "aucun rare repéré pour l'instant" end
   return "/targetexact " .. name, name
 end
+-- (5.2 EDGE-A) « TAI Rares Zone » : les « /targetexact » des rares connus de ta zone (mémoire de Détection + QuestieDB
+-- en lecture seule), autant qu'il en tient dans 255 caractères, le plus proche EN DERNIER (la dernière cible trouvée
+-- reste ciblée). Un appui = un essai : rien ne se répète tout seul.
+M.ZONE_RARES_MAX = 255
+function CLICK_SRC.zoneRares()
+  local Dt = T.Detect
+  if not (Dt and type(Dt.ZoneRares) == "function" and type(Dt.Me) == "function") then return nil, "détection coupée" end
+  local okM, me = pcall(Dt.Me)
+  if not (okM and type(me) == "table" and me.mapID) then return nil, "zone inconnue (instance ou carte illisible)" end
+  local ok, list, ready = pcall(Dt.ZoneRares, me.mapID, me)
+  local picked, len = {}, 0
+  for _, r in ipairs(ok and type(list) == "table" and list or {}) do
+    local n = cleanName(r.name)
+    if n then
+      local l = "/targetexact " .. n
+      local add = #l + (#picked > 0 and 1 or 0)
+      if len + add > M.ZONE_RARES_MAX then break end
+      picked[#picked + 1], len = n, len + add
+    end
+  end
+  if #picked == 0 then return nil, (ok and ready == false) and "liste des rares en préparation" or "aucun rare connu dans cette zone" end
+  local lines = {}
+  for i = #picked, 1, -1 do lines[#lines + 1] = "/targetexact " .. picked[i] end
+  return tconcat(lines, "\n"), tconcat(picked, ", ")
+end
 -- (5.1 CLEAN) le monstre de l'objectif en cours (repris de Quick.lua, retiré) : la cible de la boussole si c'est un
 -- objectif / un rendu nommé, sinon l'objectif « … tué » le plus utile du journal (suivi, puis le plus proche)
 local function objMob(name, isMob)
@@ -2780,7 +2805,7 @@ local CMD_FR = { ["/startattack"] = "attaque auto", ["/stopattack"] = "arrête l
   ["/clearfocus"] = "oublie la focalisation" }
 local CMD_PREFIX = { ["/equip"] = "équipe ", ["/cancelaura"] = "retire ", ["/petautocaston"] = "active (automatique) ",
   ["/petautocastoff"] = "coupe (automatique) " }
-local CLICK_FR = { rare = "cible le rare repéré par TreeAI",
+local CLICK_FR = { rare = "cible le rare repéré par TreeAI", zoneRares = "essaie de cibler les rares connus de la zone (un appui, un essai)",
   quest = "cible le monstre de l'objectif et utilise l'objet de quête" }
 local SLOT_FR = { ["13"] = "bijou 1", ["14"] = "bijou 2", ["16"] = "arme (main droite)", ["17"] = "arme (main gauche)" }
 
@@ -3539,7 +3564,8 @@ function M:OnEnable()
   local Dt = T.Detect
   if Dt and type(Dt.OnChange) == "function" and not M._detectSub then
     M._detectSub = Dt.OnChange(function(kind)
-      if (kind == "rares" and char().installed["TAI Pro Rare"])
+      if (kind == "rares" and (char().installed["TAI Pro Rare"] or char().installed["TAI Rares Zone"]))
+        or (kind == "rareindex" and char().installed["TAI Rares Zone"])
         or ((kind == "quests" or kind == "questunits") and char().installed["TAI Pro Quete"]) then
         M:ScheduleClickButtons(1)
       end
@@ -3547,6 +3573,10 @@ function M:OnEnable()
   end
   self:RegisterEvent("PLAYER_REGEN_ENABLED", function()
     if char().installed["TAI Pro Rare"] or char().installed["TAI Pro Quete"] then M:ScheduleClickButtons(1) end
+  end)
+  -- (5.2 EDGE-A) « TAI Rares Zone » : réécrite (hors combat) à chaque changement de zone
+  self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
+    if char().installed["TAI Rares Zone"] then M:ScheduleClickButtons(3) end
   end)
   after(5, function() runOOC("Macros:click", function() M:UpdateClickButtons() end) end)
   if self:IsBlocked() and not char().setup then

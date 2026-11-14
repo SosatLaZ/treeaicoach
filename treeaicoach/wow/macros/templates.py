@@ -198,6 +198,15 @@ SHARED = [
       trick="La macro clique un bouton TreeAI dont la cible suit le rare repéré, réécrite hors combat : aucune "
             "mise à jour à valider.",
       why="TreeAI repère les rares (carte, barres de nom) ; un appui cible le plus proche s'il est en vue."),
+    # (5.2 EDGE-A) les rares connus de la zone (mémoire TreeAI + QuestieDB en lecture seule) : UN essai par appui
+    M("TAI Rares Zone", "Cible un rare connu de la zone s'il est en vue (le plus proche)", "-", """
+/click TreeAIMacro_zoneRares
+""", kind="click", icon="Ability_Hunter_SniperShot", default=False, pro=True,
+      where="Barre de côté : en traversant une zone à rares.",
+      trick="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : "
+            "c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, "
+            "jamais en boucle.",
+      why="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve."),
     M("TAI Pro Quete", "Cible le monstre de l'objectif et utilise l'objet de quête", "Ctrl+Q", """
 /click TreeAIMacro_quest
 """, kind="click", icon="INV_Misc_Book_09", default=False, pro=True,

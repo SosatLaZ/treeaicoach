@@ -34,9 +34,9 @@ def test_edge_module_removed():
     assert not (ADDON / "Modules" / "Edge.lua").exists()
 
 
-def test_7_features_each_togglable_and_used():
+def test_8_features_each_togglable_and_used():
     keys = re.findall(r'^\s*\{ "(\w+)", "[^"]+", "(?:Farm|Quêtes|Ville)" \},$', SRC, re.M)
-    assert len(keys) == 7 and len(set(keys)) == 7
+    assert len(keys) == 8 and len(set(keys)) == 8   # 5.2 EDGE-A: + huntTrack
     assert "questTimer" not in keys  # 4.0 QA: the timed-quest countdown has one owner, Quests
     assert "turninLevel" not in keys  # 4.0.1: moved to « Conseils pro » (Coach.lua)
     for k in keys:

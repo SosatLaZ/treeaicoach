@@ -142,8 +142,18 @@ return function(M, ctx)
   -- our compass frame (Compass module owns it; created here if the module has not built it yet)
   local CF = rawget(_G, "TreeAICompassFrame") or CreateFrame("Button", "TreeAICompassFrame", UIParent)
   CF:Show()
+  local oldTap = rawget(_G, "UnitIsTapDenied")
+  rawset(_G, "UnitIsTapDenied", function(u) return u == "nameplate2" end)   -- (5.2 EDGE-A) le lion est déjà tapé
   for i = 1, 3 do ctx.fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
   local pl, info = H.Plates()
+  ctx.check(pl.nameplate1:GetAlpha() == 1 and pl.nameplate2 and pl.nameplate2:GetAlpha() == H.TAPPED_ALPHA,
+    "tapped quest mob: icon dimmed, free one bright")
+  rawset(_G, "UnitIsTapDenied", function() return false end)
+  M.EnterCombat()
+  ctx.fire("UNIT_FLAGS", "nameplate2")
+  ctx.check(pl.nameplate2:GetAlpha() == 1, "UNIT_FLAGS (even in combat): freed mob bright again")
+  M.LeaveCombat()
+  rawset(_G, "UnitIsTapDenied", oldTap)
   ctx.check(pl.nameplate1 and pl.nameplate1:IsShown() and pl.nameplate1.text:GetText() == "1", "plate: kill objective, 1 left: "
     .. tostring(pl.nameplate1 and pl.nameplate1.text:GetText()))
   ctx.check(pl.nameplate1.__points[1][2] == plateFrames.nameplate1 and pl.nameplate1.__parent == UIParent, "plate icon anchored, not parented")
@@ -163,6 +173,19 @@ return function(M, ctx)
   local ut = H.OnUnitTooltip(GameTooltip)
   ctx.check(ut and ut:find("Quête : Les ours — encore 1"), "unit tooltip: " .. tostring(ut))
   GameTooltip.GetUnit = function() return nil end
+  -- (5.2 EDGE-A) aggro radius (option, off by default)
+  rawset(_G, "UnitReaction", function() return 2 end)
+  ctx.check(H.AggroTipLine("target") == nil, "aggro radius off by default")
+  H.db.aggroTip = true
+  M.player.level, M.target.level = 26, 25
+  ctx.check(H.AggroTipLine("target") == "Aggro à ~17 m (estimé, règle Classic)", "aggro radius: " .. tostring(H.AggroTipLine("target")))
+  local both = H.UnitTipLine("target") or ""
+  ctx.check(both:find("Quête : Les ours", 1, true) and both:find("\nAggro à ~17 m", 1, true), "one tooltip answer: quest line + aggro line")
+  ctx.check(H.AggroRadius(60, 1) == 5 and H.AggroRadius(20, 60) == 45 and H.AggroRadius(20, -1) == nil, "aggro radius bounds")
+  rawset(_G, "UnitReaction", function() return 4 end)
+  ctx.check(H.AggroTipLine("target") == nil, "neutral mob: no aggro line")
+  H.db.aggroTip = false
+  rawset(_G, "UnitReaction", nil)
 
   -- loot window ------------------------------------------------------------------------------------
   local LF = CreateFrame("Frame", "LootFrame", UIParent)

@@ -27,7 +27,7 @@ local G = _G
 local D = T:RegisterModule("Detect", {
   title = "Détection",
   defaults = { enabled = true, vignettes = true, treasures = true, questUnits = true, services = true, learn = true,
-               group = true, combat = true, learned = {} },
+               group = true, combat = true, learned = {}, rareMemory = true, rareShare = true },
   charDefaults = {},
   options = {
     { key = "vignettes", type = "toggle", label = "Rares et élites sur la carte (vignettes du jeu)", section = "Détection" },
@@ -35,6 +35,8 @@ local D = T:RegisterModule("Detect", {
     { key = "questUnits", type = "toggle", label = "Monstres / objets liés à mes quêtes (barres de nom)", section = "Détection" },
     { key = "services", type = "toggle", label = "Services proches (marchand, réparation, vol…)", section = "Détection" },
     { key = "learn", type = "toggle", label = "Retenir les PNJ à qui je parle (marchand, maître…)", section = "Détection" },
+    { key = "rareMemory", type = "toggle", label = "Rares : retenir où et quand je les ai vus (vivant, mort, PV, tapé)", section = "Détection" },
+    { key = "rareShare", type = "toggle", label = "Rares : prévenir mes amis TreeAI du groupe quand j'en repère un", section = "Détection" },
     { key = "group", type = "toggle", label = "Groupe : positions, hors ligne, ABS, morts", section = "Détection" },
     { key = "combat", type = "toggle", label = "Combat : coups reçus, menace, nombre d'ennemis", section = "Détection" },
   },
@@ -203,6 +205,7 @@ function D.ScanVignettes()
   for _, id in ipairs(type(ids) == "table" and ids or {}) do
     if not secret(id) and #list < 60 then
       local info = try(VI.GetVignetteInfo, id)
+      if type(info) == "table" and on("rareMemory") then D.NoteVignette(id, info, me) end   -- (5.2 EDGE-A) mémoire
       if type(info) == "table" and not pub(info.isDead) then
         local kind = D.Classify(info)
         local wanted = (kind == "treasure" and on("treasures")) or (kind ~= "treasure" and on("vignettes"))
@@ -265,12 +268,283 @@ function D.ScanUnitRare(unit)
   e.name = str(try(G.UnitName, unit)) or e.name or KIND_FR[cls]
   e.level = num(try(G.UnitLevel, unit))
   if me then e.mapID, e.x, e.y = me.mapID, me.x, me.y end
+  -- (5.2 EDGE-A) mémoire : vivant, tapé par un autre ou non (barre de nom / cible : lisible, sans secret)
+  if on("rareMemory") then
+    local tapped = pub(try(G.UnitIsTapDenied, unit))
+    D.NoteRare(D.NpcOf(guid), e.name, me and me.mapID, me and me.x, me and me.y, true, nil, tapped and true or false)
+  end
   if isNew and (not V.seen[guid] or t - V.seen[guid] > 600) then
     V.seen[guid] = t
     V.list[#V.list + 1] = e
     emit("rares", { e })
   end
   return e
+end
+
+-- ------------------------------------------------------------------ 1 bis. mémoire des rares (5.2 EDGE-A)
+-- TreeAIDB.learn.rares[n° de PNJ] = { n, m, x, y, seen, alive, aliveAt, deadAt, hp, tapped, killed, obs = { délais } }
+-- (compte, 300 au plus). Vignette du jeu (vivant / mort, PV % : C_VignetteInfo.GetHealthPercent), barre de nom (tapé
+-- par un autre), ton kill. Retour après la mort : seulement après 2 observations mort → vivant (le plus court vu).
+-- Partage : « 4;E;rare;n°;carte;x‰;y‰;nom » au groupe (amis TreeAI), au plus une fois toutes les 30 s.
+local function rareDB()
+  local db = rawget(G, "TreeAIDB")
+  if type(db) ~= "table" then return nil end
+  if type(db.learn) ~= "table" then db.learn = { v = 1 } end
+  if type(db.learn.rares) ~= "table" then db.learn.rares = {} end
+  return db.learn.rares
+end
+D.RareDB = rareDB
+local function epoch() return try(G.time) or 0 end
+local function npcOfGUID(guid)
+  guid = str(guid)
+  return guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or guid:match("^Vehicle%-%d+%-%d+%-%d+%-%d+%-(%d+)")) or nil
+end
+D.NpcOf = npcOfGUID
+local function capRares(L)
+  local n, old, oldAt = 0, nil, nil
+  for k, e in pairs(L) do
+    n = n + 1
+    local at = type(e) == "table" and tonumber(e.seen) or 0
+    if not oldAt or at < oldAt then old, oldAt = k, at end
+  end
+  if n > 300 and old ~= nil then L[old] = nil end
+end
+--- une observation (pur sur la table e) : alive = vu vivant (true) / mort (false) ; t = epoch
+function D.RareObserve(e, alive, t)
+  if alive == false then
+    if e.alive ~= false then e.deadAt = t end
+    e.alive = false
+  elseif alive == true then
+    if e.alive == false and e.deadAt and t - e.deadAt > 60 then
+      e.obs = type(e.obs) == "table" and e.obs or {}
+      table.insert(e.obs, 1, t - e.deadAt)
+      while #e.obs > 4 do table.remove(e.obs) end
+      e.killed = nil
+    end
+    e.alive, e.aliveAt = true, t
+  end
+  e.seen = t
+  return e
+end
+function D.NoteRare(npc, name, mapID, x, y, alive, hp, tapped)
+  local L = npc and rareDB()
+  if not L then return nil end
+  local e = L[npc]
+  if type(e) ~= "table" then e = {} L[npc] = e capRares(L) end
+  local t = epoch()
+  if name then e.n = cut(name, 40) end
+  if mapID and x and y then e.m, e.x, e.y = mapID, floor(x * 1000 + 0.5) / 1000, floor(y * 1000 + 0.5) / 1000 end
+  if hp ~= nil then e.hp = hp end
+  if tapped ~= nil then e.tapped = tapped or nil end
+  D.RareObserve(e, alive, t)
+  return e
+end
+local lastShare = -1e9
+function D.NoteVignette(id, info, me)
+  local kind = D.Classify(info)
+  if kind ~= "rare" and kind ~= "rareelite" then return end
+  local npc = npcOfGUID(info.objectGUID)
+  if not npc then return end
+  local VI = G.C_VignetteInfo
+  local x, y
+  if me and VI and VI.GetVignettePosition then
+    x, y = xy(try(VI.GetVignettePosition, id, me.mapID))
+    if x == 0 and y == 0 then x, y = nil, nil end
+  end
+  local dead = pub(info.isDead)
+  local hp = VI and VI.GetHealthPercent and num(try(VI.GetHealthPercent, id)) or nil
+  if hp and hp <= 1 then hp = floor(hp * 100 + 0.5) end
+  local L = rareDB()
+  local before = L and L[npc]
+  local wasAlive = type(before) == "table" and before.alive == true and epoch() - (before.seen or 0) < 600
+  local e = D.NoteRare(npc, str(info.name), me and me.mapID, x, y, dead == nil and nil or not dead, hp)
+  -- partage au groupe : un rare vivant que je viens de repérer (au plus une fois toutes les 30 s)
+  local grouped = (num(try(G.GetNumGroupMembers)) or 0) > 0
+  if e and dead == false and not wasAlive and grouped and on("rareShare") and e.m and e.x and now() - lastShare >= 30 then
+    local Gp = T.modules and T.modules.Group
+    if type(Gp) == "table" and type(Gp.QueueEvent) == "function" and Gp.IsEnabled and Gp:IsEnabled() then
+      lastShare = now()
+      pcall(Gp.QueueEvent, Gp, "rare", npc, e.m, floor(e.x * 1000 + 0.5), floor(e.y * 1000 + 0.5), e.n or "")
+    end
+  end
+end
+--- un ami TreeAI du groupe a vu un rare (message déjà validé par Groupe) : mémoire + une ligne, clic = y aller
+function D.OnFriendRare(who, npc, mapID, x, y, name)
+  if not on("rareMemory") then return end
+  npc, mapID, x, y = tonumber(npc), tonumber(mapID), tonumber(x), tonumber(y)
+  if not (npc and mapID and x and y) or x < 0 or x > 1 or y < 0 or y > 1 then return end
+  local e = D.NoteRare(npc, str(name), mapID, x, y, true)
+  if not e then return end
+  e.by = cut(str(who) or "?", 24)
+  local label = e.n or "un rare"
+  D:Suggest("friendRare", ("Ton ami %s a vu un rare : %s (clic : y aller)"):format(cut(str(who) or "?", 16), cut(label, 28)), 2,
+    { ttl = 120, cooldown = 30, sound = false, tooltip = D.RareMemoryText(mapID),
+      onClick = function() D.Target({ mapID = mapID, x = x, y = y, name = label, kind = "rare" }) end })
+end
+--- en arrivant dans une zone : un rare de ta mémoire probablement là (vu vivant il y a < 20 min, ou mort depuis plus
+--- longtemps que le plus court retour observé) → UNE ligne, clic = y aller ; rien sinon
+function D.RareHint()
+  if not on("rareMemory") or (T.InCombat and T:InCombat()) then return end
+  local me = D.Me()
+  local L = rareDB()
+  if not (me and L) then return end
+  local t, best, bestAt = epoch(), nil, nil
+  for _, e in pairs(L) do
+    if type(e) == "table" and e.m == me.mapID and e.n and e.x then
+      local up
+      if e.alive ~= false then up = t - (e.aliveAt or e.seen or 0) < 1200 and (e.aliveAt or e.seen)
+      else
+        local mn
+        for _, d in ipairs(type(e.obs) == "table" and e.obs or {}) do if not mn or d < mn then mn = d end end
+        up = mn and #e.obs >= 2 and e.deadAt and t - e.deadAt >= mn and e.deadAt
+      end
+      if up and (not bestAt or up > bestAt) then best, bestAt = e, up end
+    end
+  end
+  if not best then D:Clear("rareMemo") return end
+  local why = best.alive == false and "revient sans doute (retour déjà observé)" or ("vu vivant " .. D.Ago(t - (best.aliveAt or best.seen or t)))
+  D:Suggest("rareMemo", ("Rare dans la zone : %s, %s (clic : y aller)"):format(cut(best.n, 26), why), 1,
+    { ttl = 120, cooldown = 600, sound = false, tooltip = D.RareMemoryText(me.mapID),
+      onClick = function() D.Target({ mapID = best.m, x = best.x, y = best.y, name = best.n, kind = "rare" }) end })
+end
+--- « il y a 1 h 20 »
+local function ago(sec)
+  sec = math.max(0, tonumber(sec) or 0)
+  if sec < 90 then return "il y a 1 min" end
+  if sec < 3600 then return ("il y a %d min"):format(floor(sec / 60 + 0.5)) end
+  local h, m = floor(sec / 3600), floor((sec % 3600) / 60)
+  return m > 0 and ("il y a %d h %02d"):format(h, m) or ("il y a %d h"):format(h)
+end
+D.Ago = ago
+--- ce qu'on sait d'un rare (pur sur e, t) : « Gorlash (vu il y a 1 h 20, mort) »
+function D.RareFact(e, t)
+  if type(e) ~= "table" or not e.n then return nil end
+  t = t or epoch()
+  local parts
+  if e.alive == false then
+    parts = ("vu %s, mort"):format(ago(t - (e.deadAt or e.seen or t)))
+  else
+    parts = ("vivant %s"):format(ago(t - (e.aliveAt or e.seen or t)))
+    if e.hp and e.hp < 100 then parts = parts .. (", %d %% PV"):format(e.hp) end
+    if e.tapped or (e.hp and e.hp < 100) then parts = parts .. " : quelqu'un le tape" end
+  end
+  local txt = ("%s (%s)"):format(cut(e.n, 24), parts)
+  local obs = type(e.obs) == "table" and e.obs or {}
+  if #obs >= 2 then
+    local mn = math.huge
+    for _, d in ipairs(obs) do if d < mn then mn = d end end
+    txt = txt .. (" — revient en général après %d min ou plus"):format(floor(mn / 60 + 0.5))
+  end
+  if e.by then txt = txt .. " · vu par " .. e.by end
+  return txt
+end
+--- « Rares de la zone : … » (les 3 plus récents de la carte) ; nil si aucun
+function D.RareMemoryText(mapID, n)
+  local L = rareDB()
+  mapID = tonumber(mapID)
+  if not (L and mapID) then return nil end
+  local list = {}
+  for npc, e in pairs(L) do if type(e) == "table" and e.m == mapID and e.n then list[#list + 1] = { npc = npc, e = e } end end
+  if #list == 0 then return nil end
+  tsort(list, function(a, b) return (a.e.seen or 0) > (b.e.seen or 0) end)
+  local t, parts = epoch(), {}
+  for i = 1, math.min(n or 3, #list) do parts[#parts + 1] = D.RareFact(list[i].e, t) end
+  return "Rares de la zone : " .. table.concat(parts, ", ")
+end
+--- rares connus d'une carte : mémoire + QuestieDB (rang 2 = rare élite, 4 = rare ; index construit en tâche de fond,
+--- 100 PNJ par image) → { {npc, name, mapID, x, y, dist} } du plus proche au plus loin ; ready = l'index Questie est prêt
+function D.ZoneRares(mapID, me)
+  mapID = tonumber(mapID)
+  local out, seen = {}, {}
+  local L = rareDB() or {}
+  for npc, e in pairs(L) do
+    if type(e) == "table" and e.m == mapID and e.n and not seen[npc] then
+      seen[npc] = true
+      out[#out + 1] = { npc = npc, name = e.n, mapID = e.m, x = e.x, y = e.y }
+    end
+  end
+  local ids, ready = D.QuestieRares(mapID)
+  local Cm = T.Compass
+  local db, zdb
+  if Cm and Cm.Questie then db, zdb = Cm.Questie() end
+  for _, npc in ipairs(ids or {}) do
+    if not seen[npc] and db and db.QueryNPCSingle then
+      local name = str(try(db.QueryNPCSingle, npc, "name"))
+      if name then
+        seen[npc] = true
+        local r = { npc = npc, name = name }
+        if Cm.SpawnsOf then
+          local pts = {}
+          pcall(Cm.SpawnsOf, "npc", npc, db, zdb, mapID, pts)
+          for _, p in ipairs(pts) do if p.mapID == mapID then r.mapID, r.x, r.y = p.mapID, p.x, p.y break end end
+        end
+        out[#out + 1] = r
+      end
+    end
+  end
+  for _, r in ipairs(out) do r.dist = (me and r.mapID and r.x) and D.Vector(me, r) or nil end
+  tsort(out, function(a, b)
+    if (a.dist or 1e12) ~= (b.dist or 1e12) then return (a.dist or 1e12) < (b.dist or 1e12) end
+    return a.name < b.name
+  end)
+  return out, ready
+end
+-- index des rares de QuestieDB (lecture seule, rien n'est recopié dans l'addon) : tous les PNJ de rang 2 / 4, lus par
+-- paquets de 100 (T:Spread, une image chacun), puis filtrés par carte (apparitions), gardés pour la session
+local RI = { byMap = {}, list = nil, building = false, waiting = {} }
+D._rareIndex = RI
+local function rawNpc(db)
+  local lib = type(db) == "table" and rawget(db, "lib")
+  if type(lib) == "table" and type(lib.Npc) == "table" and type(lib.Npc.Get) == "function" then
+    local ids = type(lib.Npc.GetAllIds) == "function" and try(lib.Npc.GetAllIds) or nil
+    return function(id, key) return try(lib.Npc.Get, id, key) end, ids
+  end
+  local raw = type(db) == "table" and rawget(db, "raw") or db
+  if type(raw) == "table" and type(raw.QueryNPCSingle) == "function" then
+    local ids
+    local ptr = rawget(raw, "NPCPointers")
+    if type(ptr) == "table" then ids = {} for id in pairs(ptr) do ids[#ids + 1] = id end end
+    return function(id, key) return try(raw.QueryNPCSingle, id, key) end, ids
+  end
+  return nil
+end
+function D.QuestieRares(mapID)
+  mapID = tonumber(mapID)
+  if not mapID then return {}, true end
+  if RI.byMap[mapID] then return RI.byMap[mapID], true end
+  local Cm = T.Compass
+  local db, zdb
+  if Cm and Cm.Questie then db, zdb = Cm.Questie() end
+  local get, ids = rawNpc(db)
+  if not (get and type(ids) == "table" and #ids > 0) then return {}, true end
+  RI.waiting[mapID] = true
+  if RI.list then
+    local out = {}
+    for _, npc in ipairs(RI.list) do
+      local pts = {}
+      if Cm.SpawnsOf then pcall(Cm.SpawnsOf, "npc", npc, db, zdb, mapID, pts) end
+      for _, p in ipairs(pts) do if p.mapID == mapID then out[#out + 1] = npc break end end
+    end
+    RI.byMap[mapID], RI.waiting[mapID] = out, nil
+    return out, true
+  end
+  if not RI.building then
+    RI.building = true
+    local found, i, n = {}, 1, #ids
+    local function step()
+      local stop = math.min(n, i + 99)
+      for k = i, stop do
+        local rank = tonumber(get(ids[k], "rank"))
+        if rank == 2 or rank == 4 then found[#found + 1] = ids[k] end
+      end
+      i = stop + 1
+      if i <= n then T:Spread(D, step) return end
+      RI.list, RI.building = found, false
+      emit("rareindex", { n = #found })   -- les macros « Rares de la zone » se réécrivent (hors combat)
+    end
+    if T.Spread then T:Spread(D, step) else while RI.building do step() end end
+  end
+  return {}, false
 end
 
 --- Liste des rares / élites / trésors connus (triée par distance). kind = "treasure" | "rare" | nil (tout).
@@ -592,6 +866,14 @@ function D.GameRelated(unit)
 end
 
 -- morts par le message d'XP (FR / EN) — compte de session par nom
+--- (5.2 EDGE-A) un rare de la mémoire meurt sous tes coups (message d'XP : son nom) : mort, tué par toi
+function D.RareKilled(name)
+  local L = rareDB()
+  if not (L and next(L)) then return end
+  for _, e in pairs(L) do
+    if type(e) == "table" and e.n == name then D.RareObserve(e, false, epoch()) e.killed = true return end
+  end
+end
 function D.ParseKillXP(msg)
   if type(msg) ~= "string" or secret(msg) then return nil end
   return msg:match("^(.-) meurt, vous gagnez") or msg:match("^(.-) dies, you gain")
@@ -601,6 +883,7 @@ function D.OnXP(msg)
   if not name then return nil end
   local k = low(name)
   Q.kills[k] = (Q.kills[k] or 0) + 1
+  if on("rareMemory") then D.RareKilled(name) end
   local o = D.ObjectiveFor(name)
   emit("kill", { name = name, count = Q.kills[k], objective = o })
   if o then questsSoon() end
@@ -1087,7 +1370,7 @@ function D:OnEnable()
   self.db.learned = type(self.db.learned) == "table" and self.db.learned or {}
   self:RegisterEvent("VIGNETTES_UPDATED", function() soon("vig", 0.5, D.ScanVignettes) end)
   self:RegisterEvent("VIGNETTE_MINIMAP_UPDATED", function() soon("vig", 0.5, D.ScanVignettes) end)
-  self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() V.byId, V.list = {}, {} soon("vig", 1, D.ScanVignettes) end)
+  self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() V.byId, V.list = {}, {} soon("vig", 1, D.ScanVignettes) soon("rarehint", 3, D.RareHint) end)
   self:RegisterEvent("PLAYER_ENTERING_WORLD", function()
     soon("vig", 2, D.ScanVignettes) questsSoon() soon("grp", 2, D.CheckGroup)
   end)

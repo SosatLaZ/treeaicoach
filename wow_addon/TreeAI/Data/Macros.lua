@@ -751,6 +751,12 @@ D.classes.WARRIOR = {
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
   }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -909,6 +915,12 @@ D.classes.PALADIN = {
    sp=false, pr=true, f="", pro=true, t="La macro clique un bouton TreeAI dont la cible suit le rare repéré, réécrite hors combat : aucune mise à jour à valider.",
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
+  }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -1160,6 +1172,12 @@ D.classes.HUNTER = {
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
   }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -1299,6 +1317,12 @@ D.classes.ROGUE = {
    sp=false, pr=true, f="", pro=true, t="La macro clique un bouton TreeAI dont la cible suit le rare repéré, réécrite hors combat : aucune mise à jour à valider.",
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
+  }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -1463,6 +1487,12 @@ D.classes.PRIEST = {
    sp=false, pr=true, f="", pro=true, t="La macro clique un bouton TreeAI dont la cible suit le rare repéré, réécrite hors combat : aucune mise à jour à valider.",
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
+  }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -1640,6 +1670,12 @@ D.classes.SHAMAN = {
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
   }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -1804,6 +1840,12 @@ D.classes.MAGE = {
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
   }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -1964,6 +2006,12 @@ D.classes.WARLOCK = {
    sp=false, pr=true, f="", pro=true, t="La macro clique un bouton TreeAI dont la cible suit le rare repéré, réécrite hors combat : aucune mise à jour à valider.",
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
+  }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -2144,6 +2192,12 @@ D.classes.DRUID = {
    sp=false, pr=true, f="", pro=true, t="La macro clique un bouton TreeAI dont la cible suit le rare repéré, réécrite hors combat : aucune mise à jour à valider.",
    o="Barre de côté : quand TreeAI annonce un rare tout près.", v={
     {b="/click TreeAIMacro_rare", r={}, it={}},
+  }},
+  {n="TAI Rares Zone", d="Cible un rare connu de la zone s'il est en vue (le plus proche)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
+   o="Barre de côté : en traversant une zone à rares.", v={
+    {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",

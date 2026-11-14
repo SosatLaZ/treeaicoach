@@ -4,6 +4,11 @@ default module profile (« sur ») when the feature is on by default there, on t
   1. range light (Hunter.lua) — edge_range_scenario.lua (also with TREEAI_WOW_SECRET_RETURNS=always: no secret predicate)
   2. beast teacher tooltip / plate paw + Beast Lore capture, 5. stable memory + rank-learning plan, 7. learned runners
      (Hunter.lua + Finder.TeachPlan) — edge_hunter_scenario.lua
+  6. hunter tracking advice (Edge2.lua, « Complet ») — edge2_scenario.lua (test_edge2.py)
+ 10. rare memory + group share (Detect.lua, Group.lua « E;rare »), 15. exact graveyards (Speed.lua), 19. « TAI Rares
+     Zone » macro (Macros.lua + Data/Macros.lua) — edge_world_scenario.lua
+ 13. free / tapped quest mobs on nameplates, 18. aggro radius (option) (Highlight.lua) — highlight_scenario.lua
+ 17. buffs ending before the pull (Fight.lua, « Complet ») — edge_pull_scenario.lua
 """
 import os
 import re
@@ -59,3 +64,29 @@ def test_hunter_never_automates():
     for bad in ("CastSpellByName", "CastSpellByID", "TargetUnit", "PetAttack", "BuyStableSlot", "PickupStablePet",
                 "SetPetSlot", "SendChatMessage", "SetRaidTarget("):
         assert bad not in src, bad
+
+
+@pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
+def test_rares_graveyards_zone_macro(flavor):
+    _run("edge_world_scenario.lua", flavor)
+
+
+@pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
+def test_buffs_ending_before_the_pull(flavor):
+    _run("edge_pull_scenario.lua", flavor, profile="tout")
+
+
+def test_zone_rares_macro_is_one_try_per_press():
+    data = (ADDON / "Data" / "Macros.lua").read_text(encoding="utf-8")
+    assert '/click TreeAIMacro_zoneRares' in data and 'n="TAI Rares Zone"' in data
+    src = (MODS / "Macros.lua").read_text(encoding="utf-8")
+    body = src.split("function CLICK_SRC.zoneRares()", 1)[1].split("\nend\n", 1)[0]
+    for bad in ("C_Timer", "NewTicker", "OnUpdate", "/castsequence", "RunMacro"):
+        assert bad not in body, bad
+    assert "M.ZONE_RARES_MAX = 255" in src
+
+
+def test_rare_share_is_bounded_on_receive():
+    grp = (MODS / "Group.lua").read_text(encoding="utf-8")
+    block = grp.split('elseif ev == "rare" then', 1)[1].split("elseif", 1)[0]
+    assert "x >= 0 and x <= 1000" in block and "int(a[2], 1, 10000000, nil)" in block and "clean(a[6], 40)" in block

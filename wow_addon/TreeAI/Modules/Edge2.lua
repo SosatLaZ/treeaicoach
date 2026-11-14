@@ -9,6 +9,8 @@
 --   Quêtes  : escortFail (escorte échouée : à reprendre) — le chrono d'une quête chronométrée : module Quêtes seul
 --             breadcrumb (quête de liaison devenue inutile : QuestieDB + quêtes faites du jeu)
 --   Ville   : worldBuff (cri d'un buff mondial en ville : reste là quelques secondes)
+--   (5.2 EDGE-A) huntTrack : tes objectifs « à tuer » sont surtout du même type (appris sur la cible, le survol, les
+--             barres de nom, hors combat) → un clic active le pistage du chasseur correspondant
 -- Retiré en 4.0 : repop / patrouilles / coin de farm appris sur trop peu d'observations, chuchotement pré-rempli à
 -- ta guilde, double spé / Legacy / camp (devinés), marchand ↔ HV (sans scan frais), doublons de Combat, Progression,
 -- Chasseur, Guichets, Inventaire (repos, maître de classe, quoi jeter, boire ou enchaîner, gros sorts prêts…).
@@ -28,6 +30,7 @@ local FEATURES = {
   { "dropLuck", "Objet de quête qui ne tombe pas : malchance ou mauvais monstre", "Farm" },
   { "lootLeft", "Corps pas fouillés (solo)", "Farm" },
   { "gatherTrack", "Récolte : active le suivi des plantes / filons", "Farm" },
+  { "huntTrack", "Chasseur : active le pistage du type de tes monstres de quête", "Farm" },
   { "escortFail", "Escorte échouée : à reprendre", "Quêtes" },
   { "breadcrumb", "Quête de liaison devenue inutile", "Quêtes" },
   { "worldBuff", "Buff mondial annoncé en ville : reste là", "Ville" },
@@ -321,6 +324,7 @@ function M.ScanPlates()
         and try(g("UnitCanAttack"), "player", u) then
       local name = nm(sv(try(g("UnitName"), u)), 40)
       if name then out[#out + 1] = { name = name, tapped = sv(try(g("UnitIsTapDenied"), u)) and true or false } end
+      if opt("huntTrack") then M.LearnType(u) end
     end
   end
   return out
@@ -422,6 +426,105 @@ function M.CheckTracking()
   drop("gatherTrack")
 end
 
+-- ----------------------------------------------------------------------------- pistage du chasseur (5.2 EDGE-A)
+-- type de créature appris : TreeAIDB.learn.ctype[n° de PNJ] = { t = type (minuscules), n = nom } (800 au plus)
+local HUNT_TRACK = { ["bête"] = 1494, beast = 1494, ["humanoïde"] = 19883, humanoid = 19883, ["mort-vivant"] = 19884,
+  undead = 19884, ["élémentaire"] = 19880, elemental = 19880, ["démon"] = 19878, demon = 19878, ["géant"] = 19882,
+  giant = 19882, ["draconien"] = 19879, dragonkin = 19879 }
+local HUNT_FR = { [1494] = { "Pistage des bêtes", "des bêtes" }, [19883] = { "Pistage des humanoïdes", "des humanoïdes" },
+  [19884] = { "Pistage des morts-vivants", "des morts-vivants" }, [19880] = { "Pistage des élémentaires", "des élémentaires" },
+  [19878] = { "Pistage des démons", "des démons" }, [19882] = { "Pistage des géants", "des géants" },
+  [19879] = { "Pistage des draconiens", "des draconiens" } }
+M.HUNT_TRACK = HUNT_TRACK
+local function ctypeDB()
+  local db = g("TreeAIDB")
+  if type(db) ~= "table" then return nil end
+  if type(db.learn) ~= "table" then db.learn = { v = 1 } end
+  if type(db.learn.ctype) ~= "table" then db.learn.ctype = {} end
+  return db.learn.ctype
+end
+local byName, byNameN = nil, 0
+function M.LearnType(unit)
+  if not opt("huntTrack") or inCombat() or try(g("UnitIsPlayer"), unit) then return end
+  local guid = sv(try(g("UnitGUID"), unit))
+  local npc = type(guid) == "string" and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)")) or nil
+  local ct = sv(try(g("UnitCreatureType"), unit))
+  if not (npc and type(ct) == "string" and HUNT_TRACK[low(ct)]) then return end
+  local L = ctypeDB()
+  if not L or (L[npc] and L[npc].t == low(ct)) then return end
+  local n = 0
+  for _ in pairs(L) do n = n + 1 if n >= 800 then return end end
+  L[npc] = { t = low(ct), n = nm(sv(try(g("UnitName"), unit)), 40) }
+  byName = nil
+end
+local function typeOfName(name)
+  if not byName then
+    byName, byNameN = {}, 0
+    for _, e in pairs(ctypeDB() or {}) do if type(e) == "table" and e.n then byName[e.n] = e.t byNameN = byNameN + 1 end end
+  end
+  return byName[name]
+end
+--- types des objectifs « à tuer » non finis (n° de PNJ par QuestieDB, sinon le nom) → { [type] = n }, nombre lu
+function M.ObjectiveTypes()
+  local L = ctypeDB() or {}
+  local count, read = {}, 0
+  for _, q in ipairs(quests()) do
+    if not q.complete then
+      local qo = q.id and qField(q.id, "objectives")
+      local creatures = type(qo) == "table" and type(qo[1]) == "table" and qo[1] or nil
+      for i, o in ipairs(q.obj or {}) do
+        if not o.finished and o.name and o.t ~= "i" and o.t ~= "o" then
+          local t
+          for _, c in ipairs(creatures or {}) do
+            local id = type(c) == "table" and tonumber(c[1]) or tonumber(c)
+            if id and L[id] then t = L[id].t break end
+          end
+          t = t or typeOfName(mobOf(o.name))
+          if t then count[t] = (count[t] or 0) + 1 read = read + 1 end
+        end
+        if i >= 10 then break end
+      end
+    end
+  end
+  return count, read
+end
+local function huntKnows(id)
+  local H = T.Hunter
+  if H and H.knows then return H.knows(id) and true or false end
+  return (API.IsSpellKnown and API.IsSpellKnown(id)) and true or false
+end
+function M.CheckHuntTrack()
+  local cls = T.PlayerClass and T:PlayerClass()
+  if not opt("huntTrack") or cls ~= "HUNTER" or inCombat() or inInstance() then return drop("huntTrack") end
+  local count, read = M.ObjectiveTypes()
+  local best, bn = nil, 0
+  for t, n in pairs(count) do if n > bn then best, bn = t, n end end
+  local id = best and HUNT_TRACK[best]
+  if not id or bn < 2 or bn * 2 < read or not huntKnows(id) then return drop("huntTrack") end
+  local MM = g("C_Minimap")
+  if not (MM and MM.GetNumTrackingTypes and MM.GetTrackingInfo) then return drop("huntTrack") end
+  local idx
+  for i = 1, min(tonumber((try(MM.GetNumTrackingTypes))) or 0, 40) do
+    local info = try(MM.GetTrackingInfo, i)
+    if type(info) == "table" and sv(info.spellID) == id then
+      if sv(info.active) then return drop("huntTrack") end
+      idx = i
+      break
+    end
+  end
+  if not idx then return drop("huntTrack") end
+  local fr = HUNT_FR[id]
+  local label = (API.SpellName and API.SpellName(id)) or fr[1]
+  local who = bn == read and fmt("tes %d objectifs", bn) or fmt("%d de tes %d objectifs", bn, read)
+  say("huntTrack", fmt("Active « %s » (mini-carte) : %s sont %s", nm(label, 32), who, fr[2]), 2,
+    { ttl = 120, cooldown = 900, window = 120, sig = id, tooltip = { "Tes monstres de quête apparaissent en points sur la mini-carte.",
+      "Clic : le pistage s'active (un sort du chasseur, sur ton clic)." },
+      onClick = MM.SetTracking and function()
+        T:UserAction(function() MM.SetTracking(idx, true) end)
+        drop("huntTrack")
+      end or nil })
+end
+
 -- ----------------------------------------------------------------------------- buff mondial
 function M.OnYell(msg, speaker)
   if not opt("worldBuff") or secret(msg) or secret(speaker) then return end
@@ -459,7 +562,7 @@ end
 local function run(fn, ...) return pcall(fn, ...) end
 local tick = 0
 --- une seule petite vérification par passage ; rien en combat (AutoRefresh n'y tourne pas)
-local ROT = { "CheckContest", "CheckLuck", "CheckLoot", "CheckEscort", "CheckTracking", "CheckBreadcrumb" }
+local ROT = { "CheckContest", "CheckLuck", "CheckLoot", "CheckEscort", "CheckTracking", "CheckBreadcrumb", "CheckHuntTrack" }
 -- (5.0 STABLE) au calme (aucun événement, joueur immobile) : rien à refaire — le cycle complet du cœur (30 s) suffit
 M.autoIdleSafe = true
 function M:AutoRefresh()
@@ -478,6 +581,11 @@ function M:OnEnable()
   self:RegisterEvent("PLAYER_REGEN_ENABLED", function() if T.After then T:After(0.5, function() run(M.NoteCorpse) end) end end)
   self:RegisterEvent("QUEST_LOG_UPDATE", function() run(M.QuestProgress) end)
   self:RegisterEvent("CHAT_MSG_MONSTER_YELL", function(_, _, msg, speaker) M.OnYell(msg, speaker) end)
+  -- (5.2 EDGE-A) type des créatures : appris sur ta cible et le survol (hors combat, une lecture)
+  if T.PlayerClass and T:PlayerClass() == "HUNTER" then
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", function() M.LearnType("target") end)
+    self:RegisterEvent("UPDATE_MOUSEOVER_UNIT", function() M.LearnType("mouseover") end)
+  end
   tabDirty = true
   run(M.BuildTab, true)
 end

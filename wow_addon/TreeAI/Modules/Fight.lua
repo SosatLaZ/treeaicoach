@@ -20,13 +20,14 @@ local G = _G
 
 local M = T:RegisterModule("Fight", {
   title = "Combat",
-  defaults = { enabled = true, death = true, prepull = true, hpPull = 60, manaPull = 40 },
+  defaults = { enabled = true, death = true, prepull = true, hpPull = 60, manaPull = 40, buffEnd = true },
   charDefaults = { deaths = {} },
   options = {
     { key = "death", type = "toggle", label = "« Pourquoi je suis mort » : contre quoi, et un conseil tiré des faits", section = "Après" },
     { key = "prepull", type = "toggle", label = "« Avant le pull » : récupère d'abord si ta vie / mana / ton familier est bas", section = "Avant le pull" },
     { key = "hpPull", type = "range", label = "Vie minimale avant un pull (%)", min = 30, max = 90, step = 5 },
     { key = "manaPull", type = "range", label = "Mana minimale avant un pull (%) — pas pour le chasseur", min = 10, max = 80, step = 5 },
+    { key = "buffEnd", type = "toggle", label = "« Avant le pull » : un buff long (Bien nourri, élixir, parchemin…) finit dans moins d'une minute" },
   },
 })
 T.Fight = M
@@ -98,6 +99,7 @@ function M.OnTarget()
   if not inCombat() then
     foe = f                         -- même nil : une cible amie / morte / vide efface l'ancien ennemi
     hpOOC = pct("player")
+    M.CheckBuffs()
   elseif fight and (f or exists("target")) then
     -- nouvelle cible en combat : c'est elle qui compte désormais (son nom est souvent secret, son niveau non) ;
     -- une cible illisible (amie, morte) efface l'ancienne : on ne sait plus contre qui tu te bats
@@ -220,6 +222,39 @@ function M.PrePullReasons(s, hpMin, manaMin, petMin)
   return bad
 end
 
+-- (5.2 EDGE-A) buffs qui finissent avant le pull : tu cibles un hostile hors combat et un de tes buffs LONGS (≥ 5 min :
+-- Bien nourri, élixir, parchemin, buff d'un ami) finit dans moins d'une minute → « Bien nourri finit dans 40 s : remange
+-- avant ce pull ». Durées lues hors combat seulement (secrètes en combat sur Forever) ; jamais un buff sans fin.
+local WELL_FED = { ["bien nourri"] = true, ["well fed"] = true }
+--- (pur) auras = { {name, duration, expires} }, t = GetTime() → nom, secondes restantes (le plus pressé) ou nil
+function M.EndingBuff(auras, t)
+  local best, left
+  for _, a in ipairs(auras or {}) do
+    local d, x = tonumber(a.duration), tonumber(a.expires or a.expirationTime)
+    if a.name and d and x and d >= 300 and x > t then
+      local l = x - t
+      if l < 60 and (not left or l < left) then best, left = a.name, l end
+    end
+  end
+  return best, left
+end
+function M.BuffText(name, left)
+  local s = math.max(5, math.floor(left / 5 + 0.5) * 5)
+  if WELL_FED[tostring(name):lower()] then return ("%s finit dans %d s : remange avant ce pull"):format(name, s) end
+  return ("%s finit dans %d s : renouvelle-le avant ce pull"):format(name, s)
+end
+function M.CheckBuffs()
+  if not opt("buffEnd") or inCombat() or not hostile("target") or sv(try(G.UnitAffectingCombat, "target")) then
+    M:Clear("buffEnd") return
+  end
+  local A = T.API
+  local list = A and A.Auras and try(A.Auras, "player", "HELPFUL")
+  local name, left = M.EndingBuff(type(list) == "table" and list or {}, now())
+  if not name then M:Clear("buffEnd") return end
+  M:Suggest("buffEnd", M.BuffText(name, left), 2, { ttl = math.max(5, math.floor(left)), cooldown = 30, tab = TAB, sound = false,
+    tooltip = { "Un buff long qui tombe en plein combat ne se remet pas : renouvelle-le avant d'engager." } })
+end
+
 function M.CheckPrePull()
   if not opt("prepull") or inCombat() or not hostile("target") or sv(try(G.UnitAffectingCombat, "target")) then
     M:Clear("prepull") return
@@ -258,6 +293,7 @@ end
 
 function M:OnDisable()
   M:Clear("prepull")
+  M:Clear("buffEnd")
   fight, lastFight, foe = nil, nil, nil
 end
 

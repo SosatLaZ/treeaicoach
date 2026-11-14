@@ -149,8 +149,11 @@ function M.OnDetectRares(list)
             end
           else
             if e.guid then markGUID = e.guid end
+            -- (5.2 EDGE-A) ce qu'on sait déjà des rares de la zone (mémoire de Détection) dans l'infobulle
+            local memo = Dt and Dt.RareMemoryText and Dt.RareMemoryText(e.mapID)
             M:Suggest("rare", txt .. " (clic : y aller)", 2,
-              { ttl = 90, cooldown = 5, sound = opt("rareSound") and true or false, soundKind = "rare", onClick = click })
+              { ttl = 90, cooldown = 5, sound = opt("rareSound") and true or false, soundKind = "rare", onClick = click,
+                tooltip = memo and { memo } or nil })
           end
         end
       end
