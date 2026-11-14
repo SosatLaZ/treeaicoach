@@ -1618,6 +1618,7 @@ local function merchantDealFor(A, id, price, lot, avail)
   local rec = r and r.items[id]
   local h = rec and rec.h
   if not (h and #h >= 7 * R.minDays) then return nil end            -- pré-filtre gratuit : assez d'historique
+  M.merchLiq = (M.merchLiq or 0) + 1
   local liq = A.Liq(id)
   if type(liq) ~= "table" or not liq.ok or n0(liq.market) <= 0 then return nil end
   local evd = evidenceOf(A, id, liq)
@@ -1650,6 +1651,7 @@ function M.MerchantScanStep()
   if not s then return end
   local CM = rawget(G, "C_MerchantFrame")
   local last = min(s.n, s.i + MERCH_STEP)
+  local liq0 = M.merchLiq or 0
   for i = s.i + 1, last do
     local info = CM and CM.GetItemInfo and try(CM.GetItemInfo, i)
     if info == nil and rawget(G, "GetMerchantItemInfo") then   -- anciens clients (absente de 1.60.1 : C_MerchantFrame)
@@ -1666,6 +1668,7 @@ function M.MerchantScanStep()
         if avail and avail >= 0 and s.npc then M.NoteStock(s.npc, id, avail, price, lot, d ~= nil) end
       end
     end
+    if (M.merchLiq or 0) - liq0 >= 3 then last = i break end   -- trois relectures de liquidité par image au plus
   end
   s.i = last
   if last < s.n then T:Spread(M, M.MerchantScanStep) return end
@@ -1754,10 +1757,12 @@ function M.HouseGaps()
   local ro, rh = rd and rd[other], rd and rd[here]
   if type(ro) ~= "table" or type(rh) ~= "table" or type(ro.items) ~= "table" then return {} end
   local R, out, t = rules(), {}, now()
-  local k = 0
-  for id, rec in pairs(ro.items) do
+  -- tes sacs (≤ une centaine d'objets distincts), pas les milliers de fiches de l'historique
+  local held, k = {}, 0
+  if API.IterBags then for _, _, it in API.IterBags() do local id = it and num(it.itemID) if id then held[id] = n0(held[id]) + n0(it.count) end end end
+  for id, qty in pairs(held) do
+    local rec = ro.items[id]
     if type(rec) == "table" and t - n0(rec.last) < 48 * 3600 and rh.items and rh.items[id] then
-      local qty = bagCount(id)
       if qty > 0 then
         k = k + 1
         if k > 40 then break end
