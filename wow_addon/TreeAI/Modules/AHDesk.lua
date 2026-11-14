@@ -25,7 +25,8 @@ local G = _G
 local M = T:RegisterModule("AHDesk", {
   title = "Achat-revente (HV)",
   description = "À l'hôtel des ventes : files « Acheter », « Annuler » et « Poster » (un clic = une action), gain sûr ou probable, journal et objectif du jour.",
-  defaults = { enabled = true, dock = true, goal = 50, sharePct = 50, itemPct = 20, minNetPa = 1, marginPct = 15, reset = true, resetCapPo = 3 },
+  defaults = { enabled = true, dock = true, goal = 50, sharePct = 50, itemPct = 20, minNetPa = 1, marginPct = 15, reset = true, resetCapPo = 3,
+    merchantDeals = true, houseGap = true, atrList = true },
   charDefaults = { ev = {}, open = {}, posts = {}, names = {}, seen = {}, ahTime = {}, cxl = {} },
   options = {
     { key = "dock", type = "toggle", label = "Panneau collé à la fenêtre de l'HV (Acheter / Poster)" },
@@ -36,6 +37,9 @@ local M = T:RegisterModule("AHDesk", {
     { key = "marginPct", type = "range", label = "Marge minimale d'un achat-revente à l'HV (% de la mise)", min = 5, max = 50, step = 5 },
     { key = "reset", type = "toggle", label = "Proposer de « réguler » un petit marché (racheter le mur bas d'un objet bon marché)" },
     { key = "resetCapPo", type = "range", label = "Plafond d'un mur à racheter pour réguler (po)", min = 1, max = 50, step = 1 },
+    { key = "merchantDeals", type = "toggle", label = "Chez un marchand : objets à revendre à l'HV (et stock limité remis)" },
+    { key = "houseGap", type = "toggle", label = "À l'HV : écart de prix avec l'autre HV (faction / neutre), d'après tes scans" },
+    { key = "atrList", type = "toggle", label = "À l'HV : « Liste TreeAI dans Auctionator » (compos du métier, potions, munitions)" },
   },
 })
 T.AHDesk = M
@@ -266,6 +270,7 @@ end
 
 -- marchand : un lot acheté « à revendre au marchand » qui quitte les sacs pendant que le marchand est ouvert = vendu
 function M.MERCHANT_SHOW()
+  M.MerchantScanStart()   -- (5.2 EDGE-B) marchand → HV, stock limité
   local ch = char()
   if not ch or next(ch.open) == nil then M.merch = nil return end
   local snap, k = {}, 0
@@ -277,6 +282,8 @@ function M.MERCHANT_SHOW()
   M.merch = snap
 end
 function M.MERCHANT_CLOSED()
+  M.mscan, M.merchDeals = nil, nil
+  if M.Clear then M:Clear("merch") end
   local snap, ch = M.merch, char()
   M.merch = nil
   if not (snap and ch) then return end
@@ -1547,9 +1554,343 @@ function M.Refresh()
   if f.bind then if keyName() then f.bind:Hide() else f.bind:Show() end end
 end
 
+-- ===================================================================== (5.2 EDGE-B) marchand → HV, stock limité, HV de faction / neutre
+-- B8 : chez un marchand, chaque objet est lu (C_MerchantFrame.GetItemInfo, ≤ 150 lectures étalées par T:Spread, 15 par
+-- image) ; une affaire = X.merchantDeal (mêmes frais, mêmes preuves que l'achat-revente à l'HV, classe « probable » au
+-- mieux ; seul écart : des prix HV vus il y a ≤ 48 h, car on n'est pas devant l'HV). UN clic = UN lot acheté.
+-- Stock limité retenu par marchand (épuisé → remis : délai observé) : « a sûrement remis … en stock » seulement après
+-- au moins ce délai observé. Rien dans le chat, rien en combat, aucun cadre du jeu touché.
+local MERCH_N, MERCH_STEP, CAP_VENDORS, CAP_VITEMS = 150, 15, 60, 20
+M.MERCH_AGE_H = 48
+local function npcOf(unit)
+  local guid = try(G.UnitGUID, unit)
+  if type(guid) ~= "string" or (rawget(G, "issecretvalue") and G.issecretvalue(guid)) then return nil end
+  local kind, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+  if kind ~= "Creature" then return nil end
+  return tonumber(id)
+end
+local function vendorsDB()
+  local db = M.db
+  if type(db) ~= "table" then return nil end
+  db.vendors = type(db.vendors) == "table" and db.vendors or {}
+  return db.vendors
+end
+M.VendorsDB = vendorsDB
+local function vendorRec(npc)
+  local V = vendorsDB()
+  if not (V and npc) then return nil end
+  local v = V[npc]
+  if type(v) ~= "table" then
+    local n, oldK, oldT = 0, nil, nil
+    for k, x in pairs(V) do n = n + 1 local t = type(x) == "table" and n0(x.t) or 0 if not oldT or t < oldT then oldK, oldT = k, t end end
+    if n >= CAP_VENDORS and oldK then V[oldK] = nil end
+    v = { i = {} }
+    V[npc] = v
+  end
+  v.i = type(v.i) == "table" and v.i or {}
+  return v
+end
+--- stock limité vu chez un marchand : épuisé → heure ; remis après → délai observé (le plus court gardé)
+function M.NoteStock(npc, id, avail, price, lot, deal)
+  local v = vendorRec(npc)
+  if not v then return end
+  local e = v.i[id]
+  if type(e) ~= "table" then
+    local n, lowK, lowT = 0, nil, nil
+    for k, x in pairs(v.i) do n = n + 1 local t = type(x) == "table" and n0(x.s) or 0 if not lowT or t < lowT then lowK, lowT = k, t end end
+    if n >= CAP_VITEMS and lowK then v.i[lowK] = nil end
+    e = {}
+    v.i[id] = e
+  end
+  local t = now()
+  if avail == 0 then
+    if not e.out then e.out = t end
+  elseif e.out then
+    local d = t - n0(e.out)
+    if d > 0 then e.d = e.d and min(e.d, d) or d end
+    e.out = nil
+  end
+  e.a, e.p, e.lot, e.s, e.deal = avail, price, lot, t, deal or e.deal
+end
+local function merchantDealFor(A, id, price, lot, avail)
+  local R = rules()
+  local r = A.RealmData()
+  local rec = r and r.items[id]
+  local h = rec and rec.h
+  if not (h and #h >= 7 * R.minDays) then return nil end            -- pré-filtre gratuit : assez d'historique
+  M.merchLiq = (M.merchLiq or 0) + 1
+  local liq = A.Liq(id)
+  if type(liq) ~= "table" or not liq.ok or n0(liq.market) <= 0 then return nil end
+  local evd = evidenceOf(A, id, liq)
+  local R2 = {}
+  for k, v in pairs(R) do R2[k] = v end
+  R2.maxAgeH = M.MERCH_AGE_H
+  local listed = ownedOf(A, id)
+  local d = X.merchantDeal({ id = id, price = price, lot = lot, avail = avail,
+    market = floor(liq.market * (1 - n0(liq.vol) / 2)), sold = liq.sold, ahead = listed,
+    maxQty = floor(n0(liq.sold) * R.maxDays) - bagCount(id) - listed, vendorUnit = vendorSure(A, id) or 0,
+    hours = hoursOf(A), neutral = A.IsNeutral(), depPm = M.db and M.db.depPm and M.db.depPm[hoursOf(A)], ev = evd }, R2)
+  if not d then return nil end
+  d.name, d.sold, d.ageH = itemName(id), liq.sold, evd and evd.ageH
+  return d
+end
+M._MerchantDealFor = merchantDealFor
+function M.MerchantScanStart()
+  M.mscan = nil
+  if not cfg("merchantDeals", true) or inCombat() then return end
+  local A = T.modules and T.modules.Auction
+  if not (type(A) == "table" and A.db and A.RealmData and A.Liq) then return end
+  local n = n0(try(G.GetMerchantNumItems))
+  if n <= 0 then return end
+  local s = { n = min(n, MERCH_N), i = 0, npc = npcOf("npc"), deals = {}, A = A }
+  M.mscan = s
+  T:Spread(M, M.MerchantScanStep)
+end
+function M.MerchantScanStep()
+  local s = M.mscan
+  if not s then return end
+  local CM = rawget(G, "C_MerchantFrame")
+  local last = min(s.n, s.i + MERCH_STEP)
+  local liq0 = M.merchLiq or 0
+  for i = s.i + 1, last do
+    local info = CM and CM.GetItemInfo and try(CM.GetItemInfo, i)
+    if info == nil and rawget(G, "GetMerchantItemInfo") then   -- anciens clients (absente de 1.60.1 : C_MerchantFrame)
+      local _, _, p, st, av, pur, _, ext = try(G.GetMerchantItemInfo, i)
+      if p then info = { price = p, stackCount = st, numAvailable = av, isPurchasable = pur ~= false, hasExtendedCost = ext } end
+    end
+    local link = try(G.GetMerchantItemLink, i)
+    local id = num(try(G.GetMerchantItemID, i)) or (type(link) == "string" and tonumber(link:match("item:(%d+)")))
+    if type(info) == "table" and id and info.isPurchasable ~= false and not info.hasExtendedCost then
+      local price, lot, avail = num(info.price), max(1, num(info.stackCount) or 1), num(info.numAvailable)
+      if price and price > 0 then
+        local d = merchantDealFor(s.A, id, price, lot, avail)
+        if d then d.index = i s.deals[#s.deals + 1] = d end
+        if avail and avail >= 0 and s.npc then M.NoteStock(s.npc, id, avail, price, lot, d ~= nil) end
+      end
+    end
+    if (M.merchLiq or 0) - liq0 >= 3 then last = i break end   -- trois relectures de liquidité par image au plus
+  end
+  s.i = last
+  if last < s.n then T:Spread(M, M.MerchantScanStep) return end
+  M.mscan = nil
+  table.sort(s.deals, function(a, b) if a.net ~= b.net then return a.net > b.net end return a.id < b.id end)
+  M.merchDeals = s.deals
+  local v = s.npc and vendorRec(s.npc)
+  if v then
+    local z = try(G.GetSubZoneText)
+    if type(z) ~= "string" or z == "" then z = try(G.GetZoneText) end
+    v.t, v.z = now(), type(z) == "string" and z ~= "" and z or v.z
+    local Geo = T.Geo
+    if Geo and Geo.Player then local m, x, y = Geo.Player() if m and x then v.m, v.x, v.y = m, x, y end end
+  end
+  M.ShowMerchantDeal()
+end
+--- « Achète Patron : Sac en laine rouge (1 en stock, 1 po 20 pa) : HV 5 po 70 pa, +4 po 20 pa net » (≤ 96 signes)
+function M.MerchantText(d)
+  local stock = d.avail and (d.avail .. " en stock, ") or ""
+  local function short(c) c = floor(n0(c)) if c >= 10000 then c = c - c % 100 end return money(c) end   -- pas de pc au-delà d'1 po
+  return fmt("Achète %s (%s%s) : HV %s, +%s net", T.Cut and T.Cut(d.name or "?", 30, "") or d.name,
+    stock, short(d.lotPrice), short(d.sellUnit * d.lot), short(d.net))
+end
+function M.ShowMerchantDeal()
+  local d = M.merchDeals and M.merchDeals[1]
+  if not d then if M.Clear then M:Clear("merch") end return end
+  M:Suggest("merch", M.MerchantText(d), 2, { ttl = 600, onClick = function() M.BuyMerchantDeal() end,
+    tooltip = { "Acheter chez le marchand, revendre à l'HV", fmt("Gain net après commission et dépôts perdus attendus : %s.", money(d.net)),
+      fmt("Ventes mesurées sur tes scans : %s par jour ; prix vus il y a %d h.", dec(n0(d.sold)), floor(n0(d.ageH) + 0.5)),
+      "Un clic = un lot acheté. Probable, pas sûr : la revente à l'HV n'est jamais garantie." } })
+end
+--- UN lot acheté (dans le clic du joueur), marchand ouvert, hors combat ; la case est relue avant
+function M.BuyMerchantDeal()
+  local d = M.merchDeals and M.merchDeals[1]
+  if not d then return false end
+  if inCombat() then say("Achat : hors combat.") return false end
+  if n0(try(G.GetMerchantItemID, d.index)) ~= d.id then say("Le marchand a changé : relis-le.") M.merchDeals = nil M.ShowMerchantDeal() return false end
+  if d.lotPrice > gold() then say("Pas assez d'or pour " .. (d.name or "?") .. ".") return false end
+  local ok = false
+  if T.ShopCall then ok = T:ShopCall("BuyMerchantItem", rawget(G, "BuyMerchantItem"), d.index, d.lot) end
+  if not ok then return false end
+  M.Note("buy", { id = d.id, name = d.name, n = d.lot, c = d.lotPrice, kind = "merchant", cls = d.class })
+  d.lots = d.lots - 1
+  if d.avail then d.avail = d.avail - 1 end
+  if d.lots <= 0 or d.avail == 0 then table.remove(M.merchDeals, 1) end
+  say(fmt("Acheté : %s (%s) pour la revendre à l'HV.", d.name or "?", money(d.lotPrice)))
+  M.ShowMerchantDeal()
+  return true
+end
+--- marchands de cette carte qui ont sûrement remis en stock un objet rentable (délai observé écoulé)
+function M.RestockLines(map)
+  local out, t = {}, now()
+  for npc, v in pairs(vendorsDB() or {}) do
+    if type(v) == "table" and (not map or v.m == map) then
+      for id, e in pairs(type(v.i) == "table" and v.i or {}) do
+        if type(e) == "table" and e.deal and e.out and e.d and t - n0(e.out) >= e.d then
+          out[#out + 1] = { npc = npc, id = id, v = v, ago = t - n0(e.out),
+            text = fmt("Le marchand de %s a sûrement remis %s en stock (vu vide il y a %s)", v.z or "cette zone", itemName(id),
+              T.Fmt and T.Fmt.Time and T.Fmt.Time(t - n0(e.out)) or (floor((t - n0(e.out)) / 3600) .. " h")) }
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.ago > b.ago end)
+  return out
+end
+function M.CheckRestock()
+  local Geo = T.Geo
+  local map = Geo and Geo.Player and Geo.Player()
+  local l = map and M.RestockLines(map)[1]
+  if not l then if M.Clear then M:Clear("restock") end return end
+  local v = l.v
+  M:Suggest("restock", l.text, 1, { ttl = 900, onClick = function()
+    local Cm = T.Compass
+    if Cm and Cm.SetTarget and v.m and v.x then pcall(Cm.SetTarget, Cm, { mapID = v.m, x = v.x, y = v.y, label = v.z, source = "restock" }) end
+  end })
+end
+
+-- B21 : le même objet à l'HV de faction et à l'HV neutre — seulement tes scans des deux, l'autre vu il y a < 48 h ;
+-- seulement ce que tu as en sacs, quand l'autre maison rapporte plus (≥ gain minimal et ≥ 15 % de plus).
+function M.HouseGaps()
+  local A = T.modules and T.modules.Auction
+  if not (type(A) == "table" and A.OtherHouseKey and A.LiqAt) then return {} end
+  local other, here = A.OtherHouseKey()
+  local rd = A.db and A.db.realms
+  local ro, rh = rd and rd[other], rd and rd[here]
+  if type(ro) ~= "table" or type(rh) ~= "table" or type(ro.items) ~= "table" then return {} end
+  local R, out, t = rules(), {}, now()
+  -- tes sacs (≤ une centaine d'objets distincts), pas les milliers de fiches de l'historique
+  local held, k = {}, 0
+  if API.IterBags then for _, _, it in API.IterBags() do local id = it and num(it.itemID) if id then held[id] = n0(held[id]) + n0(it.count) end end end
+  for id, qty in pairs(held) do
+    local rec = ro.items[id]
+    if type(rec) == "table" and t - n0(rec.last) < 48 * 3600 and rh.items and rh.items[id] then
+      if qty > 0 then
+        k = k + 1
+        if k > 40 then break end
+        local la, lb = A.LiqAt(here, id), A.LiqAt(other, id)
+        if la and lb and la.ok and lb.ok and n0(la.market) > 0 and n0(lb.market) > 0 then
+          local vend = vendorSure(A, id) or 0
+          local function side(liq, neutral, key)
+            local recx = rd[key] and rd[key].items[id]
+            return { unit = floor(liq.market * (1 - n0(liq.vol) / 2)), neutral = neutral, sold = liq.sold,
+              ev = { ok = true, days = n0(liq.days), scans = n0(liq.scans), hours = n0(liq.hours), sold = liq.sold,
+                sellers = n0(liq.sellers), volPct = floor(n0(liq.vol) * 100 + 0.5), ageH = recx and max(0, (t - n0(recx.last)) / 3600) or 9999 } }
+          end
+          local R2 = {}
+          for kk, v in pairs(R) do R2[kk] = v end
+          R2.maxAgeH = 48
+          local hereN = here:sub(-2) == "-N"
+          local gap, na, nb = X.houseGap({ qty = qty, a = side(la, hereN, here), b = side(lb, not hereN, other), vendorUnit = vend,
+            hours = hoursOf(A) }, R2)
+          if gap and gap >= max(R.minNet, ceil(max(1, na) * 15 / 100)) then
+            out[#out + 1] = { id = id, qty = qty, gap = gap, na = na, nb = nb, hereZ = rh.zone, otherZ = ro.zone,
+              ua = floor(na / qty), ub = floor(nb / qty), otherNeutral = not hereN }
+          end
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) if a.gap ~= b.gap then return a.gap > b.gap end return a.id < b.id end)
+  return out
+end
+--- « Étoffe de mage : 1 po 10 ici, 2 po 40 à Baie-du-Butin (net, après commission de 15 %) : garde tes 12 pour là-bas (+14 po) »
+function M.HouseGapText(g)
+  return fmt("%s : %s ici, %s à %s (net, après commission de %d %%) : garde tes %d pour là-bas (+%s)", itemName(g.id),
+    money(g.ua), money(g.ub), g.otherZ or (g.otherNeutral and "l'HV neutre" or "l'HV de ta faction"),
+    X.CUT_PCT[g.otherNeutral and true or false], g.qty, money(g.gap))
+end
+function M.ShowHouseGap()
+  local g = M.HouseGaps()[1]
+  if not g then if M.Clear then M:Clear("house") end return end
+  M:Suggest("house", M.HouseGapText(g), 1, { ttl = 600,
+    tooltip = { "HV de faction / HV neutre", "Seulement tes propres scans des deux maisons (l'autre vue il y a moins de 48 h).",
+      "Commission, dépôt perdu si invendu et rythme des ventes de chaque maison comptés." } })
+end
+
+-- B16 : liste de courses Auctionator en un clic (API publique d'Auctionator, écrite dans SA liste, sur ton clic) :
+-- composants à l'HV du plan de métier (ProfLevel), potions / nourriture / munitions qui te manquent (T.Bags). Tu fais
+-- ensuite les recherches toi-même dans Auctionator : TreeAI n'achète rien ici.
+local function atrAPI()
+  local A = rawget(G, "Auctionator")
+  local v = type(A) == "table" and type(A.API) == "table" and A.API.v1
+  return type(v) == "table" and type(v.CreateShoppingList) == "function" and v or nil
+end
+M.AtrAPI = atrAPI
+--- { {id, n, name} } sans doublon (le plus grand besoin gardé)
+function M.ShoppingItems()
+  local byId, out = {}, {}
+  local function add(id, n)
+    id, n = num(id), max(1, n0(n))
+    if not id then return end
+    local name = API.ItemName and API.ItemName(id)
+    if type(name) ~= "string" or name == "" then return end
+    local e = byId[id]
+    if e then e.n = max(e.n, n) return end
+    e = { id = id, n = n, name = name }
+    byId[id] = e
+    out[#out + 1] = e
+  end
+  local PL = T.ProfLevel
+  if PL and type(PL.Components) == "function" then
+    local ok, lines = pcall(PL.Components, true)
+    for _, l in ipairs(ok and type(lines) == "table" and lines or {}) do
+      for _, it in ipairs(type(l) == "table" and type(l.items) == "table" and l.items or {}) do
+        if it.src == "ah" then add(it.id, it.n) end
+      end
+    end
+  end
+  local B = T.Bags
+  if B and type(B.Shopping) == "function" then
+    local ok, list = pcall(B.Shopping)
+    for _, e in ipairs(ok and type(list) == "table" and list or {}) do
+      if type(e) == "table" and e.id and (e.src == "hv" or e.ah) then add(e.id, e.n) end
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+--- écrit la liste « TreeAI » dans Auctionator (sur le clic du joueur) → nombre d'objets, ou nil + raison
+function M.AuctionatorList()
+  local api = atrAPI()
+  if not api then return nil, "Auctionator absent" end
+  local items = M.ShoppingItems()
+  if #items == 0 then return nil, "rien à acheter à l'HV" end
+  local terms = {}
+  for _, it in ipairs(items) do
+    local term
+    if type(api.ConvertToSearchString) == "function" then
+      local ok, sstr = pcall(api.ConvertToSearchString, "TreeAI", { searchString = it.name, isExact = true, quantity = it.n })
+      if ok and type(sstr) == "string" and sstr ~= "" then term = sstr end
+    end
+    terms[#terms + 1] = term or it.name
+  end
+  local ok, err = pcall(api.CreateShoppingList, "TreeAI", "TreeAI", terms)
+  if not ok then diag("atrListErr", T.Cut and T.Cut(tostring(err), 80) or tostring(err)) return nil, "Auctionator a refusé la liste" end
+  say(fmt("Liste « TreeAI » prête dans Auctionator : %d objet%s.", #items, #items > 1 and "s" or ""))
+  return #items
+end
+function M.ShowAtrList()
+  if not (cfg("atrList", true) and atrAPI()) then if M.Clear then M:Clear("atr") end return end
+  local items = M.ShoppingItems()
+  if #items == 0 then if M.Clear then M:Clear("atr") end return end
+  local names = {}
+  for i, it in ipairs(items) do if i <= 3 then names[#names + 1] = it.name end end
+  M:Suggest("atr", fmt("Liste TreeAI dans Auctionator (%d objet%s)", #items, #items > 1 and "s" or ""), 1, { ttl = 600,
+    onClick = function() M.AuctionatorList() if M.Clear then M:Clear("atr") end end,
+    tooltip = { "Liste de courses Auctionator", table.concat(names, ", ") .. (#items > 3 and fmt(" et %d autre%s", #items - 3, #items > 4 and "s" or "") or ""),
+      "Un clic : la liste « TreeAI » est écrite dans Auctionator. Tu fais les recherches toi-même." } })
+end
+
 -- ===================================================================== cycle de vie
 function M.AUCTION_HOUSE_SHOW()
   M.ahOpen, M.openT = true, now()
+  do   -- (5.2 EDGE-B) le nom de cette maison (pour « … à Baie-du-Butin »), puis l'écart avec l'autre maison
+    local A0 = T.modules and T.modules.Auction
+    local r = type(A0) == "table" and A0.RealmData and A0.RealmData()
+    local z = try(G.GetZoneText)
+    if type(r) == "table" and type(z) == "string" and z ~= "" then r.zone = z end
+    if cfg("houseGap", true) then T:After(1, function() if M.ahOpen then pcall(M.ShowHouseGap) end end) end
+    T:After(1.5, function() if M.ahOpen then pcall(M.ShowAtrList) end end)
+  end
   if T.Bags and T.Bags.Listen then pcall(T.Bags.Listen, "ahdesk", true) end   -- BAGS_VERDICTS tant que l'HV est ouvert
   if not auc() then return end
   if cfg("dock", true) then
@@ -1572,6 +1913,7 @@ function M.AUCTION_HOUSE_CLOSED()
   if T.Bags and T.Bags.Listen then pcall(T.Bags.Listen, "ahdesk", false) end
   for _, d in ipairs(M.all) do if d.state == "confirm" then d.state = nil end d.liveT = nil end
   M.postQ, M.waitQ, M.sessPosted, M.cxlQ = {}, {}, {}, {}
+  if M.Clear then M:Clear("atr") M:Clear("house") end   -- (5.2 EDGE-B) lignes de l'HV : seulement HV ouvert
   if M.frame then M.frame:Hide() end
 end
 function M:OnInit()
@@ -1588,6 +1930,7 @@ function M:OnEnable()
     "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE", "PLAYER_MONEY" }) do
     self:RegisterEvent(ev)
   end
+  self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() if cfg("merchantDeals", true) then pcall(M.CheckRestock) end end)
   self:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
     if not M.ahOpen then return end
     if not M.Prefetch() and M.ownedWanted and clock() >= n0(M.ownedAt) then M.QueryOwned() end

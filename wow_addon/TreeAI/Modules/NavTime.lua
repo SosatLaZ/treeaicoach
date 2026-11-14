@@ -349,6 +349,52 @@ function N.SPFSec(a, b)
   return e.s
 end
 
+-- ------------------------------------------------------------------ (5.2 EDGE-B, B14) bateaux / zeppelins « part dans 1:40 »
+-- Shortest Path Forever donne, sans toucher à son guidage, ShortestPathForever.API.EstimateDetail(carte, x, y, carte, x, y)
+-- → secondes + étapes { mode, to, seconds, wait } (forme lue dans son code ; vérifiée en jeu par la sonde « Edge B »).
+-- Pour une traversée quai a → quai b, l'attente de l'étape bateau / zeppelin donne l'heure du prochain départ (maintenant
+-- + attente) : Route.BoatWait la prend quand le départ n'a pas été vu par toi. Lecture seule, hors combat, sous pcall,
+-- une réponse gardée 10 min par traversée, au plus un appel toutes les 2 s ; une erreur = plus aucun appel de la session.
+N.boat = { cache = {}, at = -1e9, asked = 0, ok = 0, bad = nil }
+local BOAT_MODE = { boat = true, zeppelin = true, ship = true, zep = true, bateau = true }
+local function stepsOf(a, b)
+  if type(a) == "table" then
+    local st = a.steps or a.legs or a
+    return type(st) == "table" and st or nil
+  end
+  return type(b) == "table" and (b.steps or b.legs or b) or nil
+end
+--- heure (époque) du prochain départ a → b d'après Shortest Path, ou nil
+function N.SPFBoatDeparture(a, b)
+  local bt = N.boat
+  if bt.bad then return nil end
+  local key = tostring(a) .. "-" .. tostring(b)
+  local e = bt.cache[key]
+  local ep = num(try(G("GetServerTime"))) or num(try(G("time"))) or 0
+  if e and ep - e.at < 600 then return e.dep or nil end
+  if inCombat() or now() - bt.at < 2 then return nil end
+  local S = G("ShortestPathForever")
+  local A = type(S) == "table" and S.API or nil
+  local f = type(A) == "table" and A.EstimateDetail or nil
+  local TR = T.Data and T.Data.Travel
+  local da, db = TR and TR.docks and TR.docks[a], TR and TR.docks and TR.docks[b]
+  if type(f) ~= "function" or type(da) ~= "table" or type(db) ~= "table" then return nil end
+  bt.at, bt.asked = now(), bt.asked + 1
+  local ok, r1, r2
+  if N.spf.colon == true then ok, r1, r2 = pcall(f, A, da[5], da[6] / 100, da[7] / 100, db[5], db[6] / 100, db[7] / 100)
+  else ok, r1, r2 = pcall(f, da[5], da[6] / 100, da[7] / 100, db[5], db[6] / 100, db[7] / 100) end
+  if not ok then bt.bad = T.Cut and T.Cut(tostring(r1), 120) or tostring(r1) return nil end
+  local dep = false
+  for _, st in ipairs(stepsOf(r1, r2) or {}) do
+    local mode = type(st) == "table" and type(st.mode) == "string" and st.mode:lower() or nil
+    local w = type(st) == "table" and num(st.wait)
+    if mode and BOAT_MODE[mode] and w and w >= 0 and w < 3600 then dep = ep + w break end
+  end
+  if dep then bt.ok = bt.ok + 1 end
+  bt.cache[key] = { at = ep, dep = dep }
+  return dep or nil
+end
+
 -- ------------------------------------------------------------------ (5.1 ROUTE6, audit B3) là où tu es mort
 -- Aucune donnée inventée : seulement TES morts. Une case de 100 yd où tu es mort DEUX fois (ou plus) à un niveau encore
 -- proche du tien (≤ 2 niveaux de moins) est « dangereuse » : les trajets qui y arrivent ou la traversent coûtent

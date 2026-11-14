@@ -261,12 +261,20 @@ function X:LOOT_OPENED()
   local exp = self.data
   local track = exp and exp._itemNpcs
   if type(track) ~= "table" or n <= 0 then return end
+  -- (5.2 EDGE-B) GetLootSourceInfo absente de 1.60.1 : mêmes sources que Stats (repli : le corps mort ciblé / survolé)
+  local S = T.Stats
+  local srcOf = S and S.LootSources and S.LootSources()
+  if not srcOf then
+    local f = G("GetLootSourceInfo")
+    if not f then return end
+    srcOf = function(slot) local raw, out = { try(f, slot) }, {} for i = 1, #raw, 2 do out[#out + 1] = raw[i] end return out end
+  end
   local got, corpses = {}, {}
   for slot = 1, min(n, 20) do
     local link = try(G("GetLootSlotLink"), slot)
     local item = type(link) == "string" and tonumber(link:match("item:(%d+)"))
-    local srcs = { try(G("GetLootSourceInfo"), slot) }
-    for i = 1, #srcs, 2 do
+    local srcs = srcOf(slot) or {}
+    for i = 1, #srcs do
       local npc = npcFromGUID(srcs[i])
       if npc and not lootedCorpses[srcs[i]] then corpses[srcs[i]] = npc end
       if npc and item then got[item .. ":" .. srcs[i]] = true end

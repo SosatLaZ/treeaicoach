@@ -491,3 +491,57 @@ function X.goal(today, goal, visibleNet)
   elseif visibleNet ~= nil then r.reachable = int(visibleNet) >= left end
   return r
 end
+
+-- (5.2 EDGE-B, B8) Acheter chez un MARCHAND, revendre à l'HV : mêmes frais (commission, dépôts perdus attendus), mêmes
+-- preuves (X.evidence) que l'achat-revente à l'HV → au mieux « probable » (la revente à l'HV n'est jamais prouvable
+-- d'avance). o = { id, price (prix d'UN lot chez le marchand), lot, avail (lots en stock, -1 = illimité), market (prix
+-- habituel prudent à l'HV), sold, ahead, maxQty, vendorUnit (prix de revente au marchand, pour le dépôt), hours, neutral,
+-- depPm, ev }. Chaque lot pris doit être rentable seul. → affaire ou nil, pourquoi
+function X.merchantDeal(o, R)
+  R = R or X.RULES
+  local class, why = X.evidence(o.ev, R)
+  if class ~= "probable" then return nil, why end
+  local lot, price, sell = max(1, int(o.lot)), int(o.price), int(o.market)
+  if price <= 0 or sell <= 0 then return nil, "prix inconnu" end
+  local maxLots = floor(max(0, int(o.maxQty)) / lot)
+  if o.avail ~= nil and int(o.avail) >= 0 then maxLots = min(maxLots, int(o.avail)) end
+  if maxLots <= 0 then return nil, "rien à prendre (stock ou ventes)" end
+  local d = { id = o.id, kind = "merchant", class = "probable", qty = 0, lots = 0, lot = lot, buy = 0, sellUnit = sell,
+    gross = 0, cut = 0, dep = 0, depLoss = 0, fees = 0, net = 0, capital = 0, days = 0, pm = 1000, lotPrice = price,
+    avail = o.avail ~= nil and int(o.avail) >= 0 and int(o.avail) or nil }
+  for _ = 1, min(maxLots, 20) do
+    local pm = X.sellPm(o.sold, n0(o.ahead) + d.qty, lot, o.hours)
+    local dep = X.deposit(o.vendorUnit, lot, o.hours, o.neutral, o.depPm)
+    local net, gross, cut, loss = X.flipNet(price, sell, lot, dep, pm, o.neutral)
+    local days = X.days(o.sold, n0(o.ahead) + d.qty, lot)
+    if net < X.need(price, R.minNet, R.marginPct) or not days or days > R.maxDays then break end
+    d.qty, d.lots, d.buy, d.gross = d.qty + lot, d.lots + 1, d.buy + price, d.gross + gross
+    d.cut, d.dep, d.depLoss, d.net = d.cut + cut, d.dep + dep, d.depLoss + loss, d.net + net
+    d.days, d.pm = days, min(d.pm, pm or 1000)
+  end
+  if d.lots == 0 then return nil, "marge trop faible après frais" end
+  d.fees, d.capital, d.buyUnit = d.cut + d.depLoss, d.buy, ceil(d.buy / d.qty)
+  return d
+end
+
+-- (5.2 EDGE-B, B21) Vendre à l'HV de faction ou à l'HV neutre : net d'UNE vente là-bas (commission 5 % / 15 %, dépôts
+-- perdus attendus). o = { qty, a = { unit, neutral, sold, depPm, ev }, b = { … }, vendorUnit, hours } → gain de B sur A
+-- (cuivre, peut être négatif), netA, netB ; nil si les preuves manquent d'un côté.
+function X.netAt(side, qty, vendorUnit, hours)
+  local pm = X.sellPm(side.sold, 0, qty, hours)
+  local dep = X.deposit(vendorUnit, qty, hours, side.neutral, side.depPm)
+  return X.flipNet(0, side.unit, qty, dep, pm, side.neutral)
+end
+function X.houseGap(o, R)
+  R = R or X.RULES
+  local a, b = o.a, o.b
+  if type(a) ~= "table" or type(b) ~= "table" or int(a.unit) <= 0 or int(b.unit) <= 0 then return nil, "prix inconnu" end
+  local ca, wa = X.evidence(a.ev, R)
+  if ca ~= "probable" then return nil, wa end
+  local cb, wb = X.evidence(b.ev, R)
+  if cb ~= "probable" then return nil, wb end
+  local qty = max(1, int(o.qty))
+  local na = X.netAt(a, qty, o.vendorUnit, o.hours)
+  local nb = X.netAt(b, qty, o.vendorUnit, o.hours)
+  return nb - na, na, nb
+end

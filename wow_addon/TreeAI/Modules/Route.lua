@@ -1687,6 +1687,9 @@ function R.BoatWait(a, b, at)
     local dwell = max(0, (e.per - e.cross - back.cross) / 2)
     return (ob2.t + back.cross + dwell - at) % e.per, e.cross, false
   end
+  local NT = T.NavTime   -- (5.2 EDGE-B, B14) départ donné par Shortest Path Forever (EstimateDetail, lecture seule)
+  local dep = NT and NT.SPFBoatDeparture and NT.SPFBoatDeparture(a, b)
+  if tonumber(dep) then return (dep - at) % e.per, e.cross, true end
   return e.per / 2, e.cross, false
 end
 --- (pur) étape d'ascenseur : st = état gardé { inAt }, inCage = dans la cage, t = secondes, ride = durée du trajet

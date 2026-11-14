@@ -22,11 +22,12 @@ if not (T and T.RegisterModule) then return end
 
 local M = T:RegisterModule("Stats", {
   title = "Statistiques",
-  defaults = { enabled = true, learn = true, tab = true },
+  defaults = { enabled = true, learn = true, tab = true, killTip = true },
   charDefaults = { v = 1 },
   options = {
     { key = "learn", type = "toggle", label = "Mesurer mes stats de jeu (kills, XP/h, trajets, drops…)", section = "Mesures" },
     { key = "tab", type = "toggle", label = "Page « Stats » (Outils > Autres pages)", section = "Affichage" },
+    { key = "killTip", type = "toggle", label = "Infobulle d'un monstre : XP mesurée et « encore N comme lui »", section = "Affichage" },
   },
 })
 T.Stats = M
@@ -117,6 +118,8 @@ local function C()
   c.use = type(c.use) == "table" and c.use or { am = 0, fd = 0, dr = 0 }
   c.ah = type(c.ah) == "table" and c.ah or {}
   c.win = type(c.win) == "table" and c.win or {}
+  c.kxp = type(c.kxp) == "table" and c.kxp or {}     -- (5.2 EDGE-B) XP par kill : ["écart:élite:groupe"] = {s, n}
+  c.grid = type(c.grid) == "table" and c.grid or {}   -- (5.2 EDGE-B) coins de farm : ["inst:cx:cy"] = {n, l, x, s, z, m, px, py}
   return c
 end
 M.Data = C
@@ -140,7 +143,8 @@ local function itemLevel()
     if slot ~= 4 then
       local link = try(g("GetInventoryItemLink"), "player", slot)
       if type(link) == "string" then
-        local lv = select(4, try(g("GetItemInfo"), link))
+        local API = T.API   -- (5.2 EDGE-B) C_Item.GetItemInfo sur Forever (GetItemInfo global absent)
+        local lv = API and API.ItemInfo and select(4, API.ItemInfo(link))
         local CI = g("C_Item")
         if not num(lv) and CI and CI.GetDetailedItemLevelInfo then lv = try(CI.GetDetailedItemLevelInfo, link) end
         lv = num(lv)
@@ -262,6 +266,7 @@ local function onHealth()
 end
 
 function M.FightStart()
+  M.NoteFoe("target")
   local my = num(try(g("UnitLevel"), "player"))
   local lvl = num(try(g("UnitLevel"), "target"))
   local f = { t0 = now(), k = 0, lost = 0, grp = (num(try(g("GetNumGroupMembers"))) or 0) > 1 }
@@ -307,6 +312,50 @@ function M.FightEnd()
   M.SnapHealth()
 end
 
+-- (5.2 EDGE-B, B3) XP d'un kill, MESURÉE : le message « X meurt » (Detect) apparié à la hausse d'UnitXP (≤ 1,5 s),
+-- moins le bonus de repos consommé (GetXPExhaustion) ; rangée par écart de niveau (-10..+5), élite, taille du groupe.
+-- Le niveau du monstre vient de ce qu'on a lu sur lui (cible, début du combat), jamais d'une formule.
+local CAP_KXP, CAP_FOES = 50, 40
+local foes, foeN = {}, 0                  -- nom (minuscules) -> { l = niveau, e = élite }
+local pendKill, pendGain, lastExh
+local function groupSize()
+  local n = num(try(g("GetNumGroupMembers"))) or 0
+  return max(1, min(5, n))
+end
+M.GroupSize = groupSize
+local ELITE = { elite = true, rareelite = true, worldboss = true }
+function M.NoteFoe(unit)
+  local name = str(try(g("UnitName"), unit))
+  if not name or try(g("UnitIsPlayer"), unit) then return end
+  local lv = num(try(g("UnitLevel"), unit))
+  if not lv or lv <= 0 then return end
+  local k = name:lower()
+  if not foes[k] then
+    foeN = foeN + 1
+    if foeN > CAP_FOES then foes, foeN = {}, 1 end
+  end
+  foes[k] = { l = lv, e = ELITE[str(try(g("UnitClassification"), unit)) or ""] or false }
+end
+function M.KxpKey(dl, elite, grp)
+  return max(-10, min(5, floor(tonumber(dl) or 0))) .. ":" .. (elite and 1 or 0) .. ":" .. max(1, min(5, floor(tonumber(grp) or 1)))
+end
+local function storeKill(k, base)
+  local c = C()
+  if not (c and learning() and k.l and base and base > 0) then return end
+  acc(c.kxp, M.KxpKey(k.l - k.my, k.e, k.g), base, CAP_KXP)
+  local n = 0
+  for _ in pairs(c.kxp) do n = n + 1 end
+  if n > 120 then c.kxp = {} end
+end
+--- un kill (Detect) : apparié au gain d'XP qui le suit ou le précède (≤ 1,5 s)
+function M.OnKillXP(name)
+  if now() - turnInAt < 3 then return end
+  local f = type(name) == "string" and foes[name:lower()] or nil
+  local my = num(try(g("UnitLevel"), "player"))
+  local k = { t = now(), l = f and f.l, e = f and f.e, my = my, g = groupSize() }
+  if not (k.l and my) then pendKill = nil return end
+  if pendGain and k.t - pendGain.t <= 1.5 then storeKill(k, pendGain.base) pendGain = nil else pendKill = k end
+end
 function M.OnXPMsg()
   if now() - turnInAt < 3 then return end   -- XP d'une quête rendue, pas un kill
   tick.kills = tick.kills + 1
@@ -316,12 +365,150 @@ end
 function M.OnXP()
   local xp, mx = num(try(g("UnitXP"), "player")), num(try(g("UnitXPMax"), "player"))
   if not (xp and mx) then return end
+  local ex = num(try(g("GetXPExhaustion"))) or 0
   if lastXP then
     local d = xp - lastXP
     if d < 0 and lastXPMax then d = d + lastXPMax end
-    if d > 0 and d < 500000 then tick.xp = tick.xp + d end
+    if d > 0 and d < 500000 then
+      tick.xp = tick.xp + d
+      M.lastKillXPGain = d
+      local used = (lastExh and ex < lastExh) and (lastExh - ex) or 0
+      local gain = { t = now(), base = max(0, d - used) }
+      if pendKill and gain.t - pendKill.t <= 1.5 then storeKill(pendKill, gain.base) pendKill = nil else pendGain = gain end
+    end
   end
-  lastXP, lastXPMax = xp, mx
+  lastXP, lastXPMax, lastExh = xp, mx, ex
+end
+--- XP d'un kill MESURÉE pour un monstre de niveau mobLvl (élite ?) à `grp` dans le groupe -> xp, nb de kills ; nil sous 3
+function M.KillXP(mobLvl, elite, grp)
+  local c = C()
+  local my = num(try(g("UnitLevel"), "player"))
+  mobLvl = tonumber(mobLvl)
+  if not (c and my and mobLvl) then return nil end
+  local e = c.kxp[M.KxpKey(mobLvl - my, elite, grp or groupSize())]
+  local v = mean(e, 3)
+  if v then return floor(v + 0.5), e.n end
+  return nil
+end
+--- kills pour finir le niveau : le repos double l'XP d'un kill tant qu'il en reste (règle du jeu)
+function M.KillsToLevel(left, xp, exh)
+  left, xp, exh = tonumber(left) or 0, tonumber(xp) or 0, max(0, tonumber(exh) or 0)
+  if left <= 0 or xp <= 0 then return nil end
+  local n = 0
+  while left > 0 and n < 5000 do
+    local bonus = min(xp, exh)
+    left, exh, n = left - xp - bonus, exh - bonus, n + 1
+  end
+  return n
+end
+--- ligne d'infobulle d'un monstre (hors combat, jamais pour un joueur) : nil sans mesure
+function M.UnitTipLine(unit)
+  if not (M.db and M.db.killTip ~= false) or inCombat() then return nil end
+  if try(g("UnitIsPlayer"), unit) or try(g("UnitIsDead"), unit) then return nil end
+  if not try(g("UnitCanAttack"), "player", unit) then return nil end
+  local lv = num(try(g("UnitLevel"), unit))
+  if not lv or lv <= 0 then return nil end
+  local grp = groupSize()
+  local xp, n = M.KillXP(lv, ELITE[str(try(g("UnitClassification"), unit)) or ""], grp)
+  if not xp then return nil end
+  local txt
+  if grp > 1 then txt = ("~%d XP chacun (à %d, mesuré sur %d)"):format(xp, grp, n)
+  else
+    local ex = num(try(g("GetXPExhaustion"))) or 0
+    local bonus = min(xp, ex)
+    txt = bonus > 0 and ("~%d XP (%d avec ton repos)"):format(xp, xp + bonus) or ("~%d XP (mesuré sur %d)"):format(xp, n)
+  end
+  local cur, mx = num(try(g("UnitXP"), "player")), num(try(g("UnitXPMax"), "player"))
+  local my = num(try(g("UnitLevel"), "player"))
+  local left = cur and mx and my and my < 60 and M.KillsToLevel(mx - cur, xp, grp > 1 and 0 or num(try(g("GetXPExhaustion"))))
+  if left then txt = txt .. (" · encore %d comme lui pour le niveau %d"):format(left, my + 1) end
+  return txt, 0.6, 0.85, 1
+end
+
+-- (5.2 EDGE-B, B11) coins de farm MESURÉS : chaque kill hors instance est rangé dans une case de 100 m (UnitPosition),
+-- avec le niveau du monstre et l'XP gagnée ; le temps passé vient de la minuterie de 60 s (resté dans la même case, ou
+-- kills dans la minute). Un coin = la case et ses 8 voisines ; montré seulement après ≥ 15 min mesurées sur place.
+local CELL, CAP_CELLS, SPOT_MIN = 100, 400, 900
+local function cellOf()
+  local y, x, _, inst = try(g("UnitPosition"), "player")
+  y, x, inst = num(y), num(x), num(inst)
+  if not (x and y and inst) then return nil end
+  local ii, kind = try(g("IsInInstance"))
+  if ii and kind and kind ~= "none" then return nil end
+  local cx, cy = floor(x / CELL), floor(y / CELL)
+  return inst .. ":" .. cx .. ":" .. cy, inst, cx, cy
+end
+M.CellOf = cellOf
+local function cellRec(c, key, create)
+  local e = c.grid[key]
+  if type(e) ~= "table" and create then
+    local n, oldK, oldS = 0, nil, nil
+    for k, v in pairs(c.grid) do
+      n = n + 1
+      local sc = type(v) == "table" and (tonumber(v.s) or 0) + (tonumber(v.n) or 0) * 60 or 0
+      if not oldS or sc < oldS then oldK, oldS = k, sc end
+    end
+    if n >= CAP_CELLS and oldK then c.grid[oldK] = nil end
+    e = { n = 0, l = 0, x = 0, s = 0 }
+    c.grid[key] = e
+  end
+  return e
+end
+function M.GridKill(name)
+  local c = C()
+  if not (c and learning()) then return end
+  local key = cellOf()
+  if not key then return end
+  local e = cellRec(c, key, true)
+  local f = type(name) == "string" and foes[name:lower()] or nil
+  e.n = e.n + 1
+  if f and f.l then e.l = e.l + f.l else e.l = e.l + (num(try(g("UnitLevel"), "player")) or 0) end
+  e.z = T.Cut(str(try(g("GetSubZoneText"))) or str(try(g("GetRealZoneText"))) or "?", 30, "")
+  local Geo = T.Geo
+  if Geo and Geo.Player then
+    local m, px, py = Geo.Player()
+    if m and px then e.m, e.px, e.py = m, floor(px * 10 + 0.5) / 10, floor(py * 10 + 0.5) / 10 end
+  end
+end
+local lastCell
+function M.GridTick(dt, kills, xp)
+  local c = C()
+  if not (c and learning()) or dt <= 0 then return end
+  local key = cellOf()
+  local stay = key and (key == lastCell or (kills or 0) > 0)
+  lastCell = key
+  if not stay then return end
+  local e = cellRec(c, key, (kills or 0) > 0)
+  if not e then return end
+  e.s = floor(e.s + dt + 0.5)
+  if (kills or 0) > 0 then e.x = e.x + (xp or 0) end
+end
+--- meilleur coin mesuré (≥ 15 min sur place) pour tuer à ton niveau (±3 en moyenne) -> { z, kph, xph, sec, m, x, y }
+function M:BestSpot()
+  local c = C()
+  local my = num(try(g("UnitLevel"), "player"))
+  if not (c and my) then return nil end
+  local best
+  for key, e in pairs(c.grid) do
+    local inst, cx, cy = key:match("^(%-?%d+):(%-?%d+):(%-?%d+)$")
+    if inst and type(e) == "table" and (e.n or 0) > 0 then
+      local n, l, x, sec = 0, 0, 0, 0
+      for dx = -1, 1 do
+        for dy = -1, 1 do
+          local o = c.grid[inst .. ":" .. (cx + dx) .. ":" .. (cy + dy)]
+          if type(o) == "table" then n, l, x, sec = n + (o.n or 0), l + (o.l or 0), x + (o.x or 0), sec + (o.s or 0) end
+        end
+      end
+      local avg = n > 0 and l / n or 0
+      if sec >= SPOT_MIN and n >= 5 and math.abs(avg - my) <= 3 then
+        local xph = x * 3600 / sec
+        if not best or xph > best.xph then
+          best = { z = e.z, kph = n * 3600 / sec, xph = xph, sec = sec, m = e.m, x = e.px, y = e.py, key = key }
+        end
+      end
+    end
+  end
+  return best
 end
 
 function M.OnMoney()
@@ -652,7 +839,8 @@ local function needed(name)
 end
 M.Needed = needed
 local function itemNameOf(A, item)
-  local n = str(try(g("GetItemInfo"), item))
+  local API = T.API
+  local n = str(API and API.ItemName and API.ItemName(item))   -- (5.2 EDGE-B) C_Item sur Forever
   if n then return n end
   for nm, id in pairs(A.names) do if id == item then return nm end end
 end
@@ -748,28 +936,64 @@ function M.RecordCorpses(loot, hasMoney)
   if nn > 200 then A.names = {} end
   return nCorpses
 end
-local function sources(srcInfo, slot)
-  local raw, out = { try(srcInfo, slot) }, {}
-  for i = 1, #raw, 2 do out[#out + 1] = raw[i] end
-  return out
+-- (5.2 EDGE-B) GetLootSourceInfo est ABSENTE du client 1.60.1 (référence de Blizzard) : sans elle, plus aucun taux
+-- de drop n'était appris sur Forever. Repli : le corps fouillé = ta cible morte (sinon le monstre mort sous ta souris),
+-- si CanLootUnit ne dit pas le contraire. Pas de corps sûr = rien de compté (jamais deviné).
+local function deadCorpse(unit)
+  local guid = try(g("UnitGUID"), unit)
+  if type(guid) ~= "string" or secret(guid) or not npcFromGUID(guid) then return nil end
+  local dead = try(g("UnitIsDead"), unit)
+  if secret(dead) or not dead then return nil end
+  local cl = g("CanLootUnit")
+  if cl then
+    local has, can = try(cl, guid)
+    if secret(has) or secret(can) then return nil end
+    if has == false and can == false then return nil end
+  end
+  return guid
+end
+M.DeadCorpse = deadCorpse
+M.lootFallback = 0
+--- sources d'une case de butin : GetLootSourceInfo si le jeu l'a, sinon le corps fouillé (une fois par fenêtre)
+--- -> function(slot) -> { guid, ... } ; nil si aucune source sûre
+function M.LootSources()
+  local srcInfo = g("GetLootSourceInfo")
+  if srcInfo then
+    return function(slot)
+      local raw, out = { try(srcInfo, slot) }, {}
+      for i = 1, #raw, 2 do out[#out + 1] = raw[i] end
+      return out
+    end
+  end
+  local guid = deadCorpse("target") or deadCorpse("mouseover")
+  if not guid then return nil end
+  M.lootFallback = M.lootFallback + 1
+  return function() return { guid } end
+end
+--- classe d'objet (12 = quête) : C_Item.GetItemInfo sur Forever (GetItemInfo global absent)
+local function itemClass(item)
+  local API = T.API   -- API.ItemInfo : C_Item.GetItemInfo d'abord, l'ancienne globale seulement si elle existe
+  if API and API.ItemInfo then return select(12, API.ItemInfo(item)) end
+  return nil
 end
 function M.OnLoot()
   if not learning() then return end
-  local srcInfo = g("GetLootSourceInfo")
   local n = num(try(g("GetNumLootItems"))) or 0
-  if not srcInfo or n <= 0 then return end
+  if n <= 0 then return end
+  local sources = M.LootSources()
+  if not sources then return end
   local loot, money = {}, false
   for slot = 1, min(n, 20) do
     local _, name, _, _, _, _, isQuest = try(g("GetLootSlotInfo"), slot)
     local link = try(g("GetLootSlotLink"), slot)
     local item = type(link) == "string" and not secret(link) and tonumber(link:match("item:(%d+)"))
     if item then
-      local cls = select(12, try(g("GetItemInfo"), item))
-      loot[#loot + 1] = { item = item, name = str(name), quest = (isQuest and true) or tonumber(cls) == 12,
-        cls = num(cls), src = sources(srcInfo, slot) }
+      local cls = itemClass(item)
+      loot[#loot + 1] = { item = item, name = str(name), quest = (isQuest and true) or num(cls) == 12,
+        cls = num(cls), src = sources(slot) }
     elseif name ~= nil and not secret(name) then
       money = true   -- argent : le corps compte quand même
-      loot[#loot + 1] = { src = sources(srcInfo, slot) }
+      loot[#loot + 1] = { src = sources(slot) }
     end
   end
   M.RecordCorpses(loot, money)
@@ -844,6 +1068,7 @@ function M.Tick()
   if not (c and learning()) or dt <= 0 or dt > 180 or afk then return end
   local a = c.act[kind]
   a.x, a.s = a.x + xp, r1(a.s + dt)
+  if kind ~= "d" then M.GridTick(dt, kills, xp) end
   c.played = r1(c.played + dt)
   if T.PlayerClass and T:PlayerClass() == "HUNTER" then
     local am = num(try(g("GetInventoryItemCount"), "player", 0))
@@ -1110,6 +1335,8 @@ function M:Snapshot()
   local nd = 0
   for _ in pairs(A and A.drops or {}) do nd = nd + 1 end
   s.dropMobs = nd
+  local sp = M:BestSpot()
+  s.spot = sp and { z = sp.z, kph = rnd(sp.kph), xph = rnd(sp.xph), min = floor(sp.sec / 60) } or nil
   return s
 end
 --- Stats:Get("xph.q"), Get("speed.w"), Get("sheet.agi"), Get("goldH")… (chemin à points dans l'instantané)
@@ -1141,6 +1368,13 @@ local function levelInfo()
   return { left = mx - xp, next = lv + 1 }
 end
 
+--- « Meilleur coin pour tuer à ton niveau : Camp X, mesuré ~38 kills/h et 21k XP/h (tes quêtes : 15k XP/h) »
+function M.SpotText(sp, questXPH)
+  local t = ("Meilleur coin pour tuer à ton niveau : %s, mesuré ~%d kills/h et %s XP/h"):format(T.Cut(sp.z or "?", 24, ""),
+    floor((sp.kph or 0) + 0.5), kxp(sp.xph or 0))
+  if questXPH and questXPH > 0 then t = t .. " (tes quêtes : " .. kxp(questXPH) .. " XP/h)" end
+  return t
+end
 --- lignes de l'onglet (pure sur un instantané) : jamais un chiffre qu'on n'a pas ; chaque taux dit sur combien
 --- de temps il est mesuré (≥ 10 min, sinon rien)
 function M.Lines(s, lvl)
@@ -1157,6 +1391,9 @@ function M.Lines(s, lvl)
   if x.g then p[#p + 1] = "farm " .. kxp(x.g) end
   if x.d then p[#p + 1] = "donjon " .. kxp(x.d) end
   if #p > 0 then add(("XP/h par activité (sur %s de jeu) : %s"):format(dur((x.min or 10) * 60), tconcat(p, " · "))) end
+  if s.spot and s.spot.z then
+    add(M.SpotText(s.spot, x.q))
+  end
   if s.goldH then add("Or : " .. (s.goldH < 0 and "-" or "") .. money(math.abs(s.goldH)) .. " par heure (net, sur "
     .. dur((s.played or 10) * 60) .. ")") end
   local sh = s.sheet or {}   -- (4.0) la fiche For / Agi / End… est déjà celle du jeu : gardée pour l'appli, pas redite ici
@@ -1244,7 +1481,18 @@ function M.Refresh(force)
     if T.RegisterTab then T:RegisterTab(TAB, "Stats", 30) end
   end
   local lines = {}
-  for _, tx in ipairs(texts) do lines[#lines + 1] = { text = tx, prio = 1 } end
+  local spotTxt = M._snap.spot and M.SpotText(M._snap.spot, (M._snap.xph or {}).q)
+  for _, tx in ipairs(texts) do
+    local ln = { text = tx, prio = 1 }
+    if tx == spotTxt then   -- (5.2 EDGE-B) un clic : la boussole vers ce coin
+      ln.onClick = function()
+        local sp, Cm = M:BestSpot(), T.Compass or (T.modules and T.modules.Compass)
+        if sp and sp.m and sp.x and Cm and Cm.SetTarget then pcall(Cm.SetTarget, Cm, { mapID = sp.m, x = sp.x, y = sp.y, label = sp.z, source = "farm" }) end
+      end
+      ln.tooltip = { "Coin de farm mesuré", "Tes kills et ton XP sur place (au moins 15 min). Clic : la boussole y va." }
+    end
+    lines[#lines + 1] = ln
+  end
   lines[#lines + 1] = { text = "Exporter pour TreeAI", prio = 1, icon = "Interface\\Icons\\INV_Misc_Note_01",
     onClick = function() M.ExportNow() end,
     tooltip = { "Exporter pour TreeAI", "Prépare tes stats pour l'appli TreeAI Coach (onglet Session).",
@@ -1267,12 +1515,20 @@ function M:OnEnable()
   M:RegisterEvent("PLAYER_REGEN_ENABLED", function() M.FightEnd() end)
   M:RegisterEvent("PLAYER_TARGET_CHANGED", function()
     if not inCombat() then M.lastFoe = str(try(g("UnitName"), "target")) or M.lastFoe end
+    M.NoteFoe("target")
   end)
+  if T.OnUnitTip then T:OnUnitTip(M, function(_, unit) return M.UnitTipLine(unit) end) end
   M:RegisterUnitEvent("UNIT_HEALTH", "player", onHealth)
   M:RegisterUnitEvent("UNIT_MAXHEALTH", "player", onHealth)
   M.SnapHealth()
   -- un seul lecteur du message d'XP : Detect (« X meurt, vous gagnez… ») publie chaque mort
-  M:On("DETECT", function(_, _, kind) if kind == "kill" then M.OnXPMsg() end end)
+  M:On("DETECT", function(_, _, kind, data)
+    if kind ~= "kill" then return end
+    M.OnXPMsg()
+    local name = type(data) == "table" and data.name or nil
+    M.OnKillXP(name)
+    M.GridKill(name)
+  end)
   M:RegisterEvent("PLAYER_XP_UPDATE", function() M.OnXP() end)
   M:RegisterEvent("PLAYER_MONEY", function() M.OnMoney() end)
   M:RegisterEvent("PLAYER_DEAD", function() M.OnDeath() end)

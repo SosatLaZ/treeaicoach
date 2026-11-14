@@ -2870,6 +2870,7 @@ TreeAI.MODULE_INFO = TreeAI.MODULE_INFO or {
   CityRun = { lite = false, desc = "Courses en ville : tout à acheter / faire en ville, trajet le plus court, points métiers sur la carte" },
   PvP = { lite = false, combat = true, desc = "JcJ : aides contre les joueurs" },
   PvPMark = { lite = true, combat = true, desc = "Joueurs ennemis attaquables surlignés (barres de nom)" },
+  PvPZones = { lite = false, desc = "Zones chaudes JcJ : ennemis vus ce soir, mort récente par un joueur, avant que ton trajet y passe" },   -- (5.2 EDGE-B)
   Detect = { lite = true, desc = "Détection : rares, trésors, monstres de quête, services proches" },
   Binds = { lite = false, desc = "Touches : sur quoi lier tes sorts et macros, nouveaux sorts à poser" },
   Leveling = { lite = false, desc = "Progression : repos, zone dangereuse, talents, compétence d'arme" },
@@ -2889,6 +2890,7 @@ TreeAI.MODULE_INFO = TreeAI.MODULE_INFO or {
   Window = { lite = true, desc = "Fenêtre TreeAI (pages, recherche) + carte « Prochaine étape »" },
   Shortcuts = { lite = true, desc = "Bande d'actions rapides (une rangée fine) : guidage des quêtes ON / OFF, Rendre, Prendre, Zone, Sacs, Équipement, Métiers, Groupe" },
   Edge2 = { lite = false, desc = "Avantages : camp disputé, objet qui ne tombe pas, corps à fouiller…" },
+  Annonces = { lite = false, desc = "Annonces : groupe cherché sur les canaux pour ton donjon (clic = /w prêt), fêtes du calendrier" },   -- (5.2 EDGE-B)
   Coach = { lite = true, desc = "Conseils pro : le bon geste au bon moment (repos, familier, munitions, XP…), un à la fois" },   -- (ADVICE) sûr : Coach.lua s'y inscrit
   Tour = { lite = true, desc = "Visite guidée et astuces (une fois chacune)" },   -- (ONBOARD) sûr : Tour.lua s'y inscrit
   GroupGear = { lite = true, gate = "group", desc = "Équipement du groupe : ce que portent tes amis, échanges conseillés, à qui sert un butin" },   -- (4.1 GEARTRADE) sûr : GroupGear.lua s'y inscrit
