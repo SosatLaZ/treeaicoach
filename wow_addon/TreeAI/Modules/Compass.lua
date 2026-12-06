@@ -351,7 +351,8 @@ function M.OtherGuide(t)
   return nil
 end
 -- une ligne courte qui dit pourquoi la boussole s'efface (option « une seule flèche », guidage confié à Suivi Forever)
-M.DUP_TXT = { blizzard = "Flèche du jeu sur la même cible", spf = "Suivi Forever te guide", tomtom = "TomTom vise la même cible" }
+M.DUP_TXT = { blizzard = "Flèche du jeu sur la même cible", spf = "Suivi Forever te guide", tomtom = "TomTom vise la même cible",
+  rxp = "La flèche de RestedXP te guide" }
 
 -- (COHERE) Shortest Path guide-t-il en ce moment (sa flèche + « Arrêt n sur N » à l'écran) ? Lecture seule :
 -- API publique (Active / IsNavigating / IsActive / CurrentStop), sinon notre propre envoi (Route.following).
@@ -691,7 +692,7 @@ M.RouteTarget = routeTarget
 -- l'arrêt 1 du trajet ; un point à la main vieilli (5 min pour un arrêt du trajet, 10 min sinon) passe après
 local function targetRank(t)
   if t.kind == "custom" then return (t.corpse and -1) or (t.stale == "far" and 2.5) or (t.stale and 0.6) or 0 end
-  return (t.plan and 0.5) or (t.super and 1) or (t.kind == "zone" and 3) or 2
+  return (t.rxp and 0.45) or (t.plan and 0.5) or (t.super and 1) or (t.kind == "zone" and 3) or 2
 end
 local function byRank(a, b)
   if a._rank ~= b._rank then return a._rank < b._rank end
@@ -745,6 +746,12 @@ function M.BuildTargets(list, me)
     M.lastPlan = pt
   end
   if type(pt) == "table" then out[#out + 1] = pt end
+  -- (5.3 RXP53) « Suivre RestedXP » : l'étape de RestedXP passe devant l'arrêt du trajet (une seule réponse)
+  local Rx = guide and T.RXP
+  if Rx and Rx.present and Rx.Target then
+    local rt = try(Rx.Target)
+    if type(rt) == "table" then out[#out + 1] = rt end
+  end
   for _, t in ipairs(out) do t._rank = targetRank(t) end   -- une fois par cible (pas à chaque comparaison du tri)
   table.sort(out, byRank)
   return out
@@ -1448,6 +1455,14 @@ local function refresh()
   if frame and (hideFight or not want) then
     hideAll(hideFight and "combat" or "off")
     return OFF
+  end
+  -- (5.3 RXP53) la flèche de RestedXP guide (TreeAI le suit) : pas de boussole TreeAI du tout, aucun calcul (revue / 2 s)
+  local Rx = T.RXP
+  if frame and Rx and Rx.present and Rx.ArrowInCharge and try(Rx.ArrowInCharge) then
+    local st0 = { dup = "rxp", target = M.Current() }
+    M.state = st0
+    hideAll("dup")
+    return st0
   end
   local st = M.Compute()
   M.state = st

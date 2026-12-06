@@ -23,6 +23,8 @@
 --       loot » — tests/wow/crowd_phases.lua: login storm, capital crowd, quest hub, battleground-like fight, loot bursts,
 --       quest bursts, rest; here a frame = the game events of that image + timers + OnUpdate; gate: no frame over 4 ms of
 --       TreeAI work (200 kinstr), nothing at rest; [--phases a,b] = only those phases)
+--     [--rxp] (5.3 RXP53: the main client has a fake RestedXP Guides with a SYNTHETIC guide over the session's quests,
+--       its step following the quests, its arrow shown: what TreeAI costs while it follows RestedXP; same budgets)
 --     [--step S] (4.2 FIX42: main-client frame step in seconds, default 0.2; 0.02 ≈ real 50 fps frames)
 --     [--ms-rate K] (4.2 FIX42: debugprofilestop() of the main client counts K kilo-instructions per ms of addon work, so
 --       Core's time-sliced scheduler sees a real cost; report: worst frame of each steady second, in kinstr and ≈ ms)
@@ -47,6 +49,7 @@ do
     elseif a == "--idle" then opts.idle = true
     elseif a == "--walk" then opts.walk = true
     elseif a == "--crowd" then opts.crowd = true
+    elseif a == "--rxp" then opts.rxp = true
     elseif a == "--phases" then opts.phases = arg[i + 1]; i = i + 1
     elseif a == "-v" then opts.verbose = true end
     i = i + 1
@@ -81,6 +84,8 @@ local BUDGET = {
     Coach = 30,
     -- REPLACE (4.0.1) « sans autres addons » : icônes de quêtes (carte + minimap), Suivi TreeAI, Mes addons, Confort, Dégâts
     QuestPins = 40, Watch = 40, Addons = 5, QoL = 10, Meter = 10,
+    -- RXP53 5.3 : RestedXP suivi (lecture de son étape, regard 2 s seulement guide actif + vue à l'écran) ; 0 sans lui
+    RXP = 10,
     -- BRAIN 4.0.2 : « Pilote auto » (contexte, quêtes en pause, zone, courses) — événementiel, rien au calme
     Brain = 40 },   -- per-module caps (avg kinstr / minute); Group below
   nowChangesPerMinMax = 12,      -- « Maintenant » changes (text skeleton, digits ignored) in any minute
@@ -166,7 +171,7 @@ if opts.idle then
     -- (5.2 INTEG) entrés dans « sur » à la demande / en part légère : rien au repos (HV, marchand, courrier fermés ;
     -- aucun kill, aucun butin ; aucune quête élite ; zones chaudes : aucune barre de nom)
     AHDesk = 1, Auction = 1, PvPZones = 1, Annonces = 1, Stats = 1,
-    QuestPins = 1, Watch = 1, Addons = 1, Brain = 1 }   -- REPLACE : rien à l'arrêt (carte fermée, joueur immobile)
+    QuestPins = 1, Watch = 1, Addons = 1, RXP = 1, Brain = 1 }   -- REPLACE : rien à l'arrêt (carte fermée, joueur immobile)
   for k, v in pairs(caps) do BUDGET.kinstrModuleMin[k] = v end
 end
 
@@ -677,6 +682,7 @@ local function collect(c)
   if M.blocked then for i = #M.blocked, 1, -1 do M.blocked[i] = nil end end
 end
 
+local installRxp   -- (5.3 RXP53, defined with the quests below)
 local function reload(c)
   CUR = c.name
   c.M.FireEvent("PLAYER_LEAVING_WORLD")
@@ -687,6 +693,7 @@ local function reload(c)
   c.env, c.M = newWorld({ idx = c.idx, name = c.name, class = oldM.player.class }, oldM)
   FINE_ENV[c.name] = c.env
   loadAddon(c, sv)
+  if c.main then installRxp(c) end
   c.segmentStart = MINUTE
   R.joinMin = R.joinMin or {}
   R.joinMin[MINUTE], R.joinMin[MINUTE + 1] = true, true   -- full states exchanged again (Groupe): not steady state
@@ -974,6 +981,36 @@ local function questObj(q, have)
   local label = q.item and q.objective or (q.mob .. " tué")
   return { text = ("%s : %d/%d"):format(label, have, q.need), done = have >= q.need, have = have, need = q.need }
 end
+-- (5.3 RXP53) fake RestedXP on the main client: a SYNTHETIC guide (accept / complete / turn in each quest of QUESTS),
+-- its step = the first one not done yet, as RestedXP's own events would move it
+installRxp = function(c)
+  if not (opts.rxp and c.main) then return end
+  local steps = {}
+  for i, q in ipairs(QUESTS) do
+    local x, y = 40 + i * 3, 45 + i
+    steps[#steps + 1] = { { tag = "goto", zone = 1424, x = x, y = y }, { tag = "accept", questId = q.id, title = q.title } }
+    steps[#steps + 1] = { { tag = "goto", zone = 1424, x = x + 5, y = y + 5 }, { tag = "complete", questId = q.id, title = q.title } }
+    steps[#steps + 1] = { { tag = "goto", zone = 1424, x = x, y = y }, { tag = "turnin", questId = q.id, title = q.title } }
+  end
+  c.M.InstallRXP({ guide = { name = "25-30 Vallée Inventée", group = "Guide de test", steps = steps } })
+  c.rxpTurned = c.rxpTurned or {}
+  c.rxpSync = function()
+    local M = c.M
+    local inLog, complete = {}, {}
+    for _, e in ipairs(M.quests) do if e.id then inLog[e.id], complete[e.id] = true, e.complete end end
+    local n = #steps
+    for i, st in ipairs(steps) do
+      local e = st[2]
+      local q, done = e.questId, false
+      if e.tag == "accept" then done = inLog[q] or c.rxpTurned[q]
+      elseif e.tag == "complete" then done = complete[q] or c.rxpTurned[q]
+      else done = c.rxpTurned[q] end
+      if not done then n = i break end
+    end
+    if rawget(c.env, "RXPCData").currentStep ~= n then M.RXPStep(n) end
+  end
+  c.rxpSync()
+end
 local function accept(c, qi)
   local q = QUESTS[qi]
   local M = c.M
@@ -984,6 +1021,7 @@ local function accept(c, qi)
   fire(c, "QUEST_ACCEPTED", #M.quests, q.id)
   fire(c, "QUEST_LOG_UPDATE"); fire(c, "UNIT_QUEST_LOG_CHANGED", "player"); fire(c, "QUEST_WATCH_LIST_CHANGED", q.id, true)
   fire(c, "QUEST_FINISHED")
+  if c.rxpSync then c.rxpSync() end
 end
 local function progress(c, mobName)
   local M = c.M
@@ -1000,6 +1038,7 @@ local function progress(c, mobName)
       fire(c, "UI_INFO_MESSAGE", 0, e.objectives[1].text)
       fire(c, "QUEST_WATCH_UPDATE", e.id)
       fire(c, "QUEST_LOG_UPDATE"); fire(c, "UNIT_QUEST_LOG_CHANGED", "player")
+      if c.rxpSync then c.rxpSync() end
       return e
     end
   end
@@ -1023,6 +1062,8 @@ local function turnIn(c, qid)
       fire(c, "PLAYER_XP_UPDATE", "player"); fire(c, "PLAYER_MONEY")
       fire(c, "BAG_UPDATE", 0); fire(c, "BAG_UPDATE_DELAYED")
       fire(c, "QUEST_FINISHED")
+      if c.rxpTurned then c.rxpTurned[qid] = true end
+      if c.rxpSync then c.rxpSync() end
       return true
     end
   end
@@ -1290,6 +1331,7 @@ for _, c in ipairs(order) do
 end
 debug.sethook(hook, "", 1000)
 for _, c in ipairs(order) do loadAddon(c) end
+installRxp(order[1])
 T0 = order[1].M.now
 local main = order[1]
 local M0 = function() return main.M end

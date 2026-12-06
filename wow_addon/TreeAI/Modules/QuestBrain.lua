@@ -773,12 +773,17 @@ function QB.Phantom(q)
   local e = ph and q and ph[q]
   if not e then return nil end
   if e.by ~= "player" and (tonumber(e.lv) or 0) < myLevel() then ph[q] = nil return nil end   -- niveau suivant : on retente
+  -- (5.3 RXP53) une quête des prochaines étapes de RestedXP (suivi) n'est jamais écartée par TreeAI (ton « Pas là » reste)
+  local Rx = T.RXP
+  if e.by ~= "player" and Rx and Rx.present and Rx.Wants and Rx.Wants(q) then return nil end
   return e
 end
 function QB.MarkPhantom(q, why, title, by)
   local ph = phantoms()
   q = tonumber(q)
   if not (ph and q) or QB.Phantom(q) then return false end
+  local Rx = T.RXP
+  if by ~= "player" and Rx and Rx.present and Rx.Wants and Rx.Wants(q) then return false end   -- (5.3 RXP53)
   ph[q] = { why = why, at = epoch(), day = _ns((try(G("date"), "%Y-%m-%d"))), lv = myLevel(), t = title, by = by or "npc" }
   QB.Bump()
   return true

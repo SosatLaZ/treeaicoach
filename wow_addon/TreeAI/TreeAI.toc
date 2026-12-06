@@ -5,7 +5,7 @@
 ## Author: TreeAI
 ## Version: 5.2.0
 ## SavedVariables: TreeAIDB
-## OptionalDeps: QuestieDB, Questie, ShortestPathForever, TomTom, TreeAI_Plan
+## OptionalDeps: QuestieDB, Questie, ShortestPathForever, TomTom, TreeAI_Plan, RXPGuides
 ## IconTexture: Interface\Icons\Ability_Hunter_BeastCall
 
 Core.lua
@@ -93,6 +93,7 @@ Modules\Coach.lua
 Modules\QoL.lua
 Modules\Meter.lua
 Modules\Addons.lua
+Modules\RXP.lua
 Modules\Now.lua
 Modules\Brain.lua
 Modules\BrainPage.lua

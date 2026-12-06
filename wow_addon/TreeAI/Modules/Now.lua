@@ -94,6 +94,15 @@ end
 SOURCES[#SOURCES + 1] = function(out)
   local S = T.Shortcuts
   if not (S and S._active and S.GuideOn and S.GuideOn()) then return end
+  -- (5.3 RXP53) « Suivre RestedXP » : SON étape, une seule réponse (TreeAI n'ajoute que trajet, danger, groupe…) ;
+  -- un désaccord est dit une fois, puis TreeAI reprend son propre trajet (ci-dessous)
+  local R = T.RXP
+  if R and R.present then
+    local note = R.NoteLine and try(R.NoteLine)
+    if type(note) == "table" then out[#out + 1] = note end
+    local l = R.NowLine and try(R.NowLine)
+    if type(l) == "table" then out[#out + 1] = l return end
+  end
   local nx = S.NextAction and try(S.NextAction) or nil
   if type(nx) == "table" and nx.id and nx.id ~= "suivant" then
     local label = { rendre = "Rendre", prendre = "Prendre", zone = "Ma zone" }

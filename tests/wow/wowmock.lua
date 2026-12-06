@@ -2393,6 +2393,64 @@ function M.InstallAH(G, modern)
   end
 end
 
+-- (5.3 RXP53) a fake RestedXP Guides: ONLY the globals TreeAI reads (RXP, RXPCData, RXPGuides, the RXPFrame and RXPG_ARROW
+-- frames), with a SYNTHETIC guide (invented names, quest ids and zones; never an excerpt of a real guide). Harness:
+-- --allow RXP --allow RXPCData --allow RXPGuides.
+-- o = { guide = { name =, group =, steps = { { {tag=, questId=, title=, zone=, x=, y=}, … }, … } } | nil (no guide),
+--       embedded = { "raw section text", … } (the load queue of registered guides), mapId = { [zoneName] = uiMapID },
+--       arrow = false (arrow hidden) }
+function M.InstallRXP(o)
+  o = o or {}
+  local G = _G
+  local frame = G.RXPFrame or G.CreateFrame("Frame", "RXPFrame", G.UIParent)
+  local arrow = G.RXPG_ARROW or G.CreateFrame("Frame", "RXPG_ARROW", G.UIParent)
+  rawset(frame, "activeSteps", {})
+  local cur
+  if o.guide then
+    local steps = {}
+    for i, s in ipairs(o.guide.steps or {}) do
+      local st = { index = i, stepId = 7000 + i, elements = {} }
+      for _, e in ipairs(s) do
+        local el = {}
+        for k, v in pairs(e) do el[k] = v end
+        el.step = st
+        st.elements[#st.elements + 1] = el
+      end
+      steps[i] = st
+    end
+    cur = { name = o.guide.name, displayname = o.guide.name, group = o.guide.group, key = o.guide.group .. "||" .. o.guide.name, steps = steps }
+  else
+    cur = { empty = true, name = "", group = "", steps = { { elements = {} } } }
+  end
+  local queue = {}
+  for _, txt in ipairs(o.embedded or {}) do queue[#queue + 1] = { groupOrContent = txt } end
+  local addon = { release = "v0.0.1-test", game = "FOREVER", gameVersion = 16001, RXPFrame = frame, currentGuide = cur,
+    embeddedGuides = queue, mapId = o.mapId or {}, settings = { profile = { disableArrow = false } }, enabledLocale = {} }
+  rawset(G, "RXP", addon)
+  rawset(G, "RXPGuides", { RegisterGuide = function() end })
+  rawset(G, "RXPCData", { currentStep = 1, currentGuideName = cur.name, currentGuideGroup = cur.group, guideProgress = {} })
+  M.rxp = { addon = addon, frame = frame, arrow = arrow, showArrow = o.arrow ~= false }
+  M.RXPStep(1)
+  return addon
+end
+--- RestedXP moves to step n (as its own events / clicks would do): active steps, the arrow's element, shown or not
+function M.RXPStep(n)
+  local r = M.rxp
+  if not r then return end
+  local cur = r.addon.currentGuide
+  rawget(_G, "RXPCData").currentStep = n
+  local act = rawget(r.frame, "activeSteps")
+  for i = #act, 1, -1 do act[i] = nil end
+  local st = cur.steps[n]
+  r.arrow.element = nil
+  if st and not cur.empty then
+    for i, s in ipairs(cur.steps) do s.active = (i == n) or nil s.completed = (i < n) or nil end
+    act[1] = st
+    for _, e in ipairs(st.elements) do if e.zone and e.x then r.arrow.element = e break end end
+  end
+  if r.arrow.element and r.showArrow then r.arrow:Show() else r.arrow:Hide() end
+end
+
 -- Route planner (agent PLAN-LUA): fake QuestieDB public API (contract 4), the TreeAIPlan data global and
 -- completed quests. These set globals after load: run the harness with --allow LibQuestieDB --allow QuestDB
 -- --allow NpcDB --allow ObjectDB --allow ItemDB --allow TreeAIPlan.

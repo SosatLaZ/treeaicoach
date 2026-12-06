@@ -12,6 +12,8 @@
 --    répétées ; TreeAI garde ses avis et ses actions en un clic.
 --  * Auctionator : ses prix sont lus par son API publique (module HV).
 --  * Leatrix Plus : s'il vend déjà les gris / répare tout seul, la carte du marchand le dit et ne le propose pas.
+--  * RestedXP Guides (5.3) : « Suivre RestedXP » (d'office) — « Maintenant » suit son étape (Modules/RXP.lua) ;
+--    « Envoyer les étapes à Shortest Path » : la destination de chaque nouvelle étape part à SPF.
 --  * OpenMap, Tweaks Forever, compteurs, cadres d'unité : seulement évités au placement.
 -- Une page « Autres addons » (Réglages) : chaque addon trouvé, ce que TreeAI lui prend, ce qu'il lui laisse, chaque
 -- ligne se coupe d'un clic. A.Probe() : ce qui a été trouvé sur CE client (noms, versions, points d'entrée) pour le
@@ -110,6 +112,19 @@ A.KNOWN = {
       { id = "merchant", kind = "leave", label = "Vendre les gris et réparer tout seul",
         on = "Si ces options de Leatrix sont cochées, TreeAI le dit chez le marchand et ne propose pas la même chose.",
         off = "La carte du marchand de TreeAI propose toujours « vendre + réparer »." },
+    } },
+  -- (5.3 RXP53) RestedXP Guides : lu par Modules/RXP.lua (lecture seule, rien de son code ni de ses guides repris)
+  { key = "rxp", title = "RestedXP Guides", icon = ICON .. "INV_Misc_Book_11",
+    test = function(l) return l == "rxpguides" or l:find("restedxp", 1, true) ~= nil end, globals = { "RXPGuides", "RXPCData" },
+    entries = { "RXP.release", "RXP.game", "RXP.currentGuide", "RXP.currentGuide.steps", "RXP.RXPFrame.activeSteps", "RXP.embeddedGuides",
+      "RXP.mapId", "RXPCData.currentStep", "RXPCData.currentGuideName", "RXPCData.currentGuideGroup", "RXPFrame.activeSteps", "RXPG_ARROW" },
+    links = {
+      { id = "follow", kind = "leave", label = "Ordre des étapes", toggle = "Suivre RestedXP",
+        on = "Suivre RestedXP : « Maintenant » suit l'étape de RestedXP (son guide, sinon son trajet de leveling) ; TreeAI ajoute le trajet, le groupe, le danger, l'équipement, les sacs, les métiers et l'HV.",
+        off = "TreeAI décide : TreeAI garde son propre ordre des quêtes (comme en 5.2)." },
+      { id = "spf", kind = "take", label = "Étapes envoyées à Shortest Path", toggle = "Envoyer les étapes à Shortest Path",
+        on = "À chaque nouvelle étape suivie, sa destination part à Suivi Forever (une fois, hors combat ; jamais si tu as choisi une autre destination).",
+        off = "Rien n'est envoyé tout seul : « Y aller » reste un clic." },
     } },
   { key = "openmap", title = "OpenMap", icon = ICON .. "INV_Misc_Map02", layout = true,
     test = function(l) return l:find("openmap", 1, true) ~= nil end, globals = { "OpenMap" }, entries = { "OpenMap" } },
@@ -218,6 +233,8 @@ function A.SetLink(key, id, on)
   if type(A.db.links) ~= "table" then A.db.links = {} end
   if on == false then A.db.links[key .. ":" .. id] = false else A.db.links[key .. ":" .. id] = nil end
   pcall(A.Apply)
+  local R = T.RXP
+  if R and R.Changed and R.present then pcall(R.Changed, "lien") end
   if T.Fire then pcall(T.Fire, T, "ADDON_LINKS", key, id, on ~= false) end
   if T.MarkDirty then T:MarkDirty() end
   if T.RequestRefresh then T:RequestRefresh() end
@@ -458,6 +475,11 @@ function A.Probe()
       "TomTom.AddWaypoint" }) do
     out[#out + 1] = n .. " : " .. (type(at(n)) == "function" and "présente" or "absente")
   end
+  local R = T.RXP
+  if R and R.Probe then
+    local ok, lines = pcall(R.Probe)
+    for _, l in ipairs(ok and type(lines) == "table" and lines or {}) do out[#out + 1] = l end
+  end
   return out
 end
 
@@ -475,7 +497,8 @@ function A.Sections()
       end
       for _, l in ipairs(k.links or {}) do
         local on = A.Wanted(k.key, l.id)
-        s.lines[#s.lines + 1] = { label = l.label, kind = l.kind, text = on and l.on or l.off, on = on, key = k.key, id = l.id, fixed = l.fixed }
+        s.lines[#s.lines + 1] = { label = l.label, kind = l.kind, text = on and l.on or l.off, on = on, key = k.key, id = l.id, fixed = l.fixed,
+          toggle = l.toggle }
       end
       if k.key == "spf" then
         local st = A.SPFState()
@@ -486,6 +509,17 @@ function A.Sections()
       elseif k.key == "questie" then
         local q = A.QuestieState()
         s.lines[#s.lines + 1] = { text = q.db and ("Base lue : " .. q.db .. ".") or "Base illisible ici : TreeAI n'a que les points du jeu." }
+      elseif k.key == "rxp" then
+        local R = T.RXP
+        local st = R and R.State and R.State()
+        local txt
+        if not (R and R.Addon and R.Addon()) then txt = "Sa table n'est pas lisible sur ce client : TreeAI décide."
+        elseif not A.Wanted("rxp", "follow") then txt = "TreeAI décide (RestedXP n'est pas suivi)."
+        elseif st and st.mismatch then txt = st.note
+        elseif st and st.loading then txt = "Lecture de son trajet de leveling en cours…"
+        elseif st and st.label then txt = "Suivi : " .. st.label .. "."
+        else txt = "Aucun guide RestedXP actif ni trajet lisible pour ton niveau : TreeAI garde son trajet." end
+        s.lines[#s.lines + 1] = { text = R and R.Latin and R.Latin(txt) or txt }
       elseif k.key == "leatrix" then
         local l = A.Leatrix()
         s.lines[#s.lines + 1] = { text = fmt("Chez lui : vendre les gris %s, réparer %s.", l.sell and "coché" or "pas coché", l.repair and "coché" or "pas coché") }
@@ -508,7 +542,7 @@ local function render(Ly)
     if Ly.header(s.title .. (s.version and ("  v" .. s.version) or ""), "addons:" .. s.key, nil, s.icon) then
       for _, l in ipairs(s.lines) do
         if l.id and Ly.toggle and not l.fixed then
-          Ly.toggle({ label = (l.kind == "take" and "TreeAI prend : " or "TreeAI laisse : ") .. l.label, desc = l.text, on = l.on,
+          Ly.toggle({ label = l.toggle or ((l.kind == "take" and "TreeAI prend : " or "TreeAI laisse : ") .. l.label), desc = l.text, on = l.on,
             set = function(v) A.SetLink(l.key, l.id, v) if W and W.Dirty then W.Dirty() end end })
         elseif l.label then Ly.text((l.kind == "take" and "TreeAI prend : " or "TreeAI laisse : ") .. l.label .. " — " .. l.text, "S", "muted", 6)
         else Ly.text(l.text, "S", "muted", 6) end
@@ -554,14 +588,16 @@ function A:OnEnable()
   A.Installed(true)
   pcall(A.Apply)
   pcall(A.HookCompass)
+  local R = T.RXP
+  if R and R.Start then pcall(R.Start) end   -- (5.3) RestedXP : rien du tout quand il est absent
   self:On("QUEST_MODE_CHANGED", function()
     if not (T.InUserAction and T:InUserAction() and A.Link("spf", "arrow")) or A._firstStop then return end
     A._firstStop = true
     T:After(1.5, function() A._firstStop = nil pcall(A.HandFirstStop) end)
   end)
   if T.After then
-    T:After(2, function() if A._active then A.Installed(true) pcall(A.Apply) end end)
-    T:After(12, function() if A._active then A.Installed(true) pcall(A.Apply) if T.Fire then pcall(T.Fire, T, "ADDON_LINKS") end end end)
+    T:After(2, function() if A._active then A.Installed(true) pcall(A.Apply) if T.RXP then pcall(T.RXP.Start) end end end)
+    T:After(12, function() if A._active then A.Installed(true) pcall(A.Apply) if T.RXP then pcall(T.RXP.Start) end if T.Fire then pcall(T.Fire, T, "ADDON_LINKS") end end end)
   end
 end
 function A:OnDisable()

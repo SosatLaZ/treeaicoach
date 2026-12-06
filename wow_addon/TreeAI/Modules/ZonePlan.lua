@@ -892,6 +892,9 @@ function Z:Accept(q, rec, lq, level, group)
   local elite, grp, dg, ex = Z.Kind(q, rec, lq)
   if ex.failed then return false, "échouée" end
   if lq and lq.done == 1 then return true end
+  -- (5.3 RXP53) quête des prochaines étapes de RestedXP (suivi) : jamais écartée par TreeAI (seul ton « Ignorer » compte)
+  local Rx = T.RXP
+  if Rx and Rx.present and Rx.Wants and Rx.Wants(q) then return true end
   -- (4.3.5 PICKFIX) pas dans le journal et vue absente chez son donneur (« Questie l'affiche, elle n'existe pas ») : hors trajet
   local QBm = T.QuestBrain
   if not lq and QBm and QBm.Phantom and QBm.Phantom(q) then return false, "pas proposée" end
@@ -1435,6 +1438,13 @@ function Z:BuildRoute(P, yieldFn, depth)
   local Qm = T.modules and T.modules.Quests
   local timers = (Qm and Qm.Timers and Qm.lastList and select(2, pcall(Qm.Timers, Qm.lastList))) or {}
   if type(timers) ~= "table" then timers = {} end
+  -- (5.3 RXP53) « Suivre RestedXP » : quête → rang dans ses prochaines étapes (0 = l'étape en cours)
+  local rxpRank = {}
+  local Rx = T.RXP
+  if Rx and Rx.present and Rx.Following and Rx.Following() then
+    local rst = Rx.State and Rx.State()
+    if type(rst) == "table" and type(rst.quests) == "table" then rxpRank = rst.quests end
+  end
   -- zone de travail ÉTAPE PAR ÉTAPE (QUESTQA) : les objectifs d'ici sont gardés même quand la remise est dans une
   -- capitale (« La flamme sacrée » : la fiole se remplit en Orneval, on la rend à Thunder Bluff) ; « prendre » hors
   -- zone = toute la quête ; un objectif hors zone retire aussi la remise (pas finissable ici). (QA-QUEST F10) arrêt
@@ -1499,6 +1509,8 @@ function Z:BuildRoute(P, yieldFn, depth)
         if s.k == "turn" then s.value = (s.value or 0) * mult * (lq and 1 or rewardBoost(q) / 1.2) end
       elseif mult ~= 1 then s.value = (s.value or 0) * mult end
       if timers[q] then s.value = (s.value or 0) * 5 + 5000 end   -- (QUESTQA) chrono en cours : d'abord
+      local rk = rxpRank[q]                                        -- (5.3 RXP53) l'ordre de RestedXP, en tête
+      if rk then s.value = (s.value or 0) * 5 + 20000 - 500 * min(rk, 30) end
       if extra and not inZone then s.out = true end
     end
     requests[#requests + 1] = { q = q, steps = steps, inLog = lq ~= nil }
@@ -1530,7 +1542,7 @@ function Z:BuildRoute(P, yieldFn, depth)
     if yieldFn then yieldFn() end
     if bmode == "pickup" then steps = { steps[1] } end   -- seulement la prise (le reste viendra en « Tout faire ici »)
     if #steps == 0 or (bmode == "pickup" and not (steps[1] and steps[1].k == "pick")) then return end
-    local extra = self.char and self.char.extra[q]
+    local extra = (self.char and self.char.extra[q]) or (rxpRank[q] ~= nil)   -- (5.3) étape RestedXP : gardée hors zone aussi
     if extra then          -- détour choisi : gardé tel quel, arrêts hors zone marqués « hors zone »
       local inZone = true
       for _, s in ipairs(steps) do if s.x and not self:InZone(s.map, A) then inZone = false end end

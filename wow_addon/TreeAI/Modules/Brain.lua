@@ -693,6 +693,8 @@ function B.ParkPass()
   local function protected(q, lq)
     if keep[q] or not lq then return true end
     if lq.done == 1 then return true end                                    -- finie : on la rend
+    local Rx = T.RXP                                                        -- (5.3) une étape de RestedXP (suivi) : jamais
+    if Rx and Rx.present and Rx.Wants and Rx.Wants(q) then return true end
     if type(timers) == "table" and timers[q] then return true end           -- chrono en cours : jamais
     if S.accepted[q] and t - S.accepted[q] < K.FRESH_S then return true end -- prise à l'instant : voulue
     if S.progress[q] and t - S.progress[q] < K.PROGRESS_S then return true end   -- tu y avances

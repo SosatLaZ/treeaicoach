@@ -387,6 +387,12 @@ end
 --- « Prochaine étape » : la même chose que la boussole (T.Next si présent, sinon le texte de la boussole, sinon le
 --- 1er arrêt du trajet)
 function W.NextItem()
+  -- (5.3 RXP53) « Suivre RestedXP » : la même étape que RestedXP (son guide, sinon son trajet de leveling)
+  local Rx = T.RXP
+  if Rx and Rx.present and Rx.NextItem then
+    local ok, it = pcall(Rx.NextItem)
+    if ok and type(it) == "table" then return it end
+  end
   local nx = type(T.Next) == "function" and select(2, pcall(T.Next)) or nil
   if type(nx) == "table" and nx.title then
     local parts = {}
