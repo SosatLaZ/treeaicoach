@@ -3,6 +3,20 @@
 Les versions les plus récentes en premier. Les chiffres de détection viennent du banc de test
 (`tools/det_gym.py`), mesurés avec les mêmes bibliothèques que l'exe (numpy 1.26 / OpenCV 4.10).
 
+## 5.3.0 · 6 décembre 2026
+
+À vérifier dans ton jeu (sondes RestedXP et Shortest Path ajoutées au rapport d'erreurs).
+
+- **RestedXP Guides branché** : quand un guide RestedXP est ouvert, « Maintenant » suit son étape (une seule
+  réponse) ; TreeAI ajoute le trajet Shortest Path, le danger, le groupe, les sacs, l'équipement.
+- **Le speed run Forever sans rien ouvrir** : TreeAI lit le « RestedXP Forever Guide (H) » fourni avec RestedXP
+  (repli : guide « Survie »), prend la section de ton niveau et s'en sert comme trajet (« Trajet RestedXP (Forever)
+  40-41 Stranglethorn Vale — étape 12/140 »). Étapes écrites en français depuis les noms de ton jeu.
+- **Envoyé direct à Shortest Path** : chaque nouvelle étape part dans Suivi Forever, une fois par étape, jamais en
+  combat ; si tu choisis toi-même une destination, TreeAI s'efface jusqu'à l'étape suivante.
+- Quête attendue par RestedXP absente de ton journal : une ligne, et TreeAI reprend son trajet.
+- Page « Autres addons » : « Suivre RestedXP » et « Envoyer les étapes à Shortest Path » (allumés).
+
 ## 5.2.0 · 14 novembre 2026
 
 Mesures faites en simulation ; à vérifier dans ton jeu (sondes ajoutées au rapport d'erreurs).
