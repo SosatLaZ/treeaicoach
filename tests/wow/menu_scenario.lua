@@ -204,16 +204,17 @@ return function(M, ctx)
       check(items["guide"] and items["strip:rendre"] and items["strip:sacs"], "menu : guidage des quêtes, Rendre, Sacs en actions rapides")
       -- (4.1 LAYOUT) « Maintenant » est fondu dans « Quêtes » ; les 7 pages de la navigation (Personnage, Réglages…)
       -- (5.1 LOOK) « Maintenant » est la page d'accueil ; « Trajet » est un onglet de Quêtes (plus une entrée du menu)
-      for _, id in ipairs({ "tab:home", "tab:quests", "tab:group", "tab:gear", "tab:hunter", "tab:settings", "options", "erreurs", "bloque", "profil", "macros" }) do
+      -- (5.3 LOOK7) les cinq portes de la fenêtre : Maintenant · Trajet · Perso · HV · Réglages
+      for _, id in ipairs({ "tab:home", "tab:trip", "tab:perso", "tab:settings", "options", "erreurs", "bloque", "profil", "macros" }) do
         check(items[id], "menu : entrée « " .. id .. " »")
       end
       local okW = true
       for _, e in pairs(items) do if e.textW > e.textMax then okW = false end end
       check(okW, "menu : libellés dans leur ligne")
-      if items["tab:quests"] then
-        items["tab:quests"].button:Click("LeftButton")
+      if items["tab:trip"] then
+        items["tab:trip"].button:Click("LeftButton")
         check(Wn and Wn.IsOpen() and Wn.CurrentPage() == "quests" and not H.IsOpen(),
-          "clic sur « Quêtes » : page Quêtes de la fenêtre, menu fermé")
+          "clic sur « Trajet » : son 1er onglet (Quêtes), menu fermé")
         if Wn then Wn.Close() end
       end
     end

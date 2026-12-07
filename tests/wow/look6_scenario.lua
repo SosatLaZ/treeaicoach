@@ -193,7 +193,8 @@ return function(M, ctx)
     check(ar == onr and ag == ong and ab == onb, "UN accent : « allumé » = la couleur d'accent")
     local cr, cg, cb = Th:Color("count")
     check(cr == ar and cg == ag and cb == ab, "UN accent : les nombres sont en accent (plus de pastille rouge)")
-    check(Th.TOKENS.font.L <= 14 and Th.TOKENS.font.H <= 16 and Th.TOKENS.font.S == 10, "petit texte net (S 10, L ≤ 14, H ≤ 16)")
+    -- (5.3 LOOK7) deux tailles de texte : 11 (tout) et 14 (titres)
+    check(Th.TOKENS.font.S == 11 and Th.TOKENS.font.M == 11 and Th.TOKENS.font.L == 14 and Th.TOKENS.font.H == 14, "deux tailles de texte (11 / 14)")
     for _, l in ipairs(Th:Describe()) do out("JETON " .. l) end
     -- the strip : one slim row
     local strip = S.Strip()
@@ -215,7 +216,15 @@ return function(M, ctx)
       local rowsN = 0
       for _ in pairs(ys) do rowsN = rowsN + 1 end
       check(rowsN == 1, "UNE rangée (" .. rowsN .. ")")
-      check(n >= 7 and n <= 9, "7 à 9 boutons sur la bande (" .. n .. ")")
+      -- (5.3 LOOK7) bande calme : seulement ce qui a un nombre ou est en cours, + TreeAI ; décochée = toute la bande
+      check(n >= 3 and n <= 7, "bande calme : 3 à 7 boutons (" .. n .. ")")
+      S.db.calm = false S:OnOptionChanged("calm")
+      M.Advance(0.5, 0.1)
+      local nAll = 0
+      for _, b in pairs(S.Buttons()) do if b:IsShown() then nAll = nAll + 1 end end
+      check(nAll >= 7 and nAll <= 9 and nAll > n, "« Bande calme » décochée : 7 à 9 boutons (" .. nAll .. ")")
+      S.db.calm = true S:OnOptionChanged("calm")
+      M.Advance(0.5, 0.1)
       local btns = S.Buttons()
       check(not (btns.suivant and btns.suivant:IsShown()) and not (btns.vite and btns.vite:IsShown()), "« Suivant » et « Vite » ne sont plus sur la bande d'office")
       check(not rawget(_G, "TreeAIStripKeys"), "plus de bouton « Touches… » sur la bande")
@@ -309,7 +318,7 @@ return function(M, ctx)
     local nav, names = W.NavPages(), {}
     for _, p in ipairs(nav) do names[#names + 1] = p.label end
     out("navigation : " .. table.concat(names, " · "))
-    check(#nav <= 9 and nav[1].id == "home", "9 catégories au plus, « Maintenant » en tête (" .. #nav .. ")")
+    check(#nav == 5 and nav[1].id == "home", "cinq portes, « Maintenant » en tête (" .. #nav .. ")")
     -- no duplicate : the footer button that repeats an action of the page's top is not shown twice
     check(W.DupOfTop("Me concentrer sur les métiers", { { "Me concentrer" } }) and W.DupOfTop("Pause", { { "Pause" } })
       and not W.DupOfTop("Pause", { { "Rendre mes quêtes" }, { "Tout faire ici" } }) and not W.DupOfTop("Mettre", { { "Me" } }),
@@ -340,7 +349,9 @@ return function(M, ctx)
     for _, t in ipairs(W.headTabList) do tabs[#tabs + 1] = t.label end
     check(W.lastLay.rects[1] and W.lastLay.rects[1].kind == "action", "les onglets sont dans l'en-tête : la page commence par ses actions")
     out("onglets de Quêtes : " .. table.concat(tabs, " | "))
-    check(#tabs == 2 and tabs[1]:find("Quêtes", 1, true) and tabs[2]:find("Trajet", 1, true), "Quêtes | Trajet en onglets")
+    -- (5.3 LOOK7) Trajet = Quêtes | Étapes | Groupe | Donjons
+    check(#tabs == 4 and tabs[1]:find("Quêtes", 1, true) and tabs[2]:find("Étapes", 1, true) and tabs[3]:find("Groupe", 1, true),
+      "Quêtes | Étapes | Groupe | Donjons en onglets")
     check(W.RouteDeferred == true, "Suivi Forever là : la page Quêtes ne répète pas la liste du trajet")
     local found = false
     for _, r in ipairs(W.lastLay.rects) do if r.kind == "hero" and r.label:find("Trajet prévu", 1, true) then found = true end end

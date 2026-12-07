@@ -110,8 +110,9 @@ return function(M, ctx)
   -- (4.1 LAYOUT) 7 pages : Quêtes, Groupe, Donjons, Personnage, HV, Conseils pro, Réglages ; les anciennes rangées dedans
   -- (5.0 LOOK) 11 catégories au plus ; « Sacs » entre quand son module inscrit sa page ; Macros & touches → Réglages
   -- (5.1 LOOK) 9 catégories au plus : Maintenant en tête ; Trajet / Donjons = onglets, Conseils → Réglages
-  check(table.concat(ids, ","):gsub(",bags", ""):find("^home,quests,group,gear,prof,hv,hunter,settings,"),
-    "navigation : Maintenant / Quêtes / Groupe / Équipement / Métiers / HV / Chasseur / Réglages (" .. table.concat(ids, ",") .. ")")
+  -- (5.3 LOOK7) cinq portes : Maintenant · Trajet · Perso · HV · Réglages (les anciennes catégories en onglets)
+  check(table.concat(ids, ","):find("^home,trip,perso,hv,settings,"),
+    "navigation : Maintenant / Trajet / Perso / HV / Réglages (" .. table.concat(ids, ",") .. ")")
   for _, pg in ipairs(W.PAGES) do
     W.Select(pg.id)
     check(W.CurrentPage() == W.Resolve(pg.id), "page " .. pg.id)

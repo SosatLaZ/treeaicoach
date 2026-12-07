@@ -180,20 +180,21 @@ return function(M, ctx)
   -- navigation
   local ids = {}
   for _, p in ipairs(W.PAGES) do if not p.hidden then ids[#ids + 1] = p.id end end
-  -- (5.1 LOOK) 9 catégories au plus, « Maintenant » en tête ; Trajet / Donjons = onglets, Conseils → Réglages
-  check((table.concat(ids, ","):gsub(",bags", "")) == "home,quests,group,gear,prof,hv,hunter,settings" and #ids <= 9,
-    "navigation : 9 catégories au plus (" .. table.concat(ids, ",") .. ")")
+  -- (5.3 LOOK7) cinq portes, « Maintenant » en tête ; Quêtes / Étapes / Groupe / Donjons = onglets de Trajet,
+  -- Équipement / Sacs / Métiers / Chasseur = onglets de Perso, Conseils → Réglages
+  check(table.concat(ids, ",") == "home,trip,perso,hv,settings",
+    "navigation : cinq portes (" .. table.concat(ids, ",") .. ")")
   local labels = {}
   for _, p in ipairs(W.PAGES) do if not p.hidden then labels[#labels + 1] = p.label end end
-  check((table.concat(labels, ","):gsub(",Sacs", "")) == "Maintenant,Quêtes,Groupe,Équipement,Métiers,HV,Chasseur,Réglages", "libellés : " .. table.concat(labels, ","))
+  check(table.concat(labels, ",") == "Maintenant,Trajet,Perso,HV,Réglages", "libellés : " .. table.concat(labels, ","))
   -- old ids land on the right place
-  local REDIR = { now = { "home", "home" }, route = { "route", "quests" }, journal = { "journal", "quests" },
-    brain = { "brain", "quests" }, tools = { "tools", "settings" }, modules = { "modules", "settings" },
+  local REDIR = { now = { "home", "home" }, route = { "route", "trip" }, journal = { "journal", "trip" },
+    brain = { "brain", "trip" }, tools = { "tools", "settings" }, modules = { "modules", "settings" },
     options = { "options", "settings" }, addons = { "addons", "settings" }, macros = { "macros", "settings" },
-    prof = { "prof", "prof" }, talents = { "talents", "hunter" }, gear = { "gear", "gear" }, keys = { "keys", "settings" },
-    binds = { "keys", "settings" },
-    perso = { "gear", "gear" }, pet = { "pet", "hunter" },
-    display = { "display", "settings" }, group = { "group", "group" }, dungeon = { "dungeon", "group" }, hv = { "hv", "hv" },
+    prof = { "prof", "perso" }, talents = { "talents", "perso" }, gear = { "gear", "perso" }, keys = { "keys", "settings" },
+    binds = { "keys", "settings" }, quests = { "quests", "trip" }, bags = { "bags", "perso" },
+    pet = { "pet", "perso" },
+    display = { "display", "settings" }, group = { "group", "trip" }, dungeon = { "dungeon", "trip" }, hv = { "hv", "hv" },
     coach = { "coach", "settings" } }
   for old, want in pairs(REDIR) do
     if W.pageIndex[want[1]] then
@@ -217,7 +218,7 @@ return function(M, ctx)
   check(W.CurrentPage() == "macros", "Réglages rouvre la dernière sous-page (Macros)")
   local side = {}
   for _, rr in ipairs(W.lastLay.rects) do if rr.kind == "side" then side[#side + 1] = rr.label end end
-  check(table.concat(side, ","):find("^Affichage,Autres addons,Profil : Simple / Complet,Touches,Macros,Sorts & barres,Conseils,Fonctions,Options,Outils"),
+  check(table.concat(side, ","):find("^Affichage,Profil : Simple / Complet,Autres addons,Touches,Macros,Sorts & barres,Conseils,Fonctions,Options,Outils"),
     "Réglages : sous-liste (" .. table.concat(side, ",") .. ")")
   -- Quêtes : the 4 modes on top, next step, route, « À prendre près de toi » with the elite badge
   W.Select("quests")

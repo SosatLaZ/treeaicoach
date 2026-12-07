@@ -1050,24 +1050,32 @@ W.pageIndex = {}
 -- Groupe · Équipement · Sacs · Métiers · HV · Chasseur · Réglages. « Trajet » est un onglet de Quêtes, « Donjons » un
 -- onglet de Groupe, « Conseils » une ligne des Réglages : rien n'a disparu (W.Open("route" / "dungeon" / "coach"),
 -- la recherche et les touches y mènent toujours), il y a seulement moins de portes d'entrée.
-W.NAV = { "home", "quests", "group", "gear", "bags", "prof", "hv", "hunter", "settings" }
--- onglets en haut d'une page de la navigation : { page mère = { elle-même, ses pages sœurs } }
-W.TABS = { quests = { "quests", "route" }, group = { "group", "dungeon" } }
+-- (5.3 LOOK7) « range tout mieux » → CINQ portes : Maintenant · Trajet · Perso · HV · Réglages. « Trajet » réunit
+-- Quêtes | Étapes | Groupe | Donjons, « Perso » Équipement | Sacs | Métiers | Chasseur (onglets dans l'en-tête, la
+-- dernière choisie se rouvre). Chaque ancienne page garde son id (W.Open("quests" / "bags" / "group"…), touches, bande,
+-- recherche) : rien n'a disparu, il y a seulement moins de portes.
+W.NAV = { "home", "trip", "perso", "hv", "settings" }
+-- onglets en haut d'une page de la navigation : { page mère = { ses pages, dans l'ordre } }
+W.TABS = { trip = { "quests", "route", "group", "dungeon" }, perso = { "gear", "bags", "prof", "hunter" } }
 -- ancienne page fondue dans une autre (même contenu, même endroit) + noms français tapés à la main (/tai fenetre sacs)
-W.ALIAS = { now = "home", maintenant = "home", accueil = "home", perso = "gear", binds = "keys", sacs = "bags", inventory = "bags", inventaire = "bags",
-  equipement = "gear", metiers = "prof", trajet = "route", groupe = "group", donjons = "dungeon", quetes = "quests",
+W.ALIAS = { now = "home", maintenant = "home", accueil = "home", binds = "keys", sacs = "bags", inventory = "bags", inventaire = "bags",
+  equipement = "gear", metiers = "prof", trajet = "route", etapes = "route", groupe = "group", donjons = "dungeon", quetes = "quests",
+  personnage = "perso", character = "perso", trip = "trip",
   reglages = "settings", affichage = "display", touches = "keys", profil = "profile", conseils = "coach" }
 -- page pas (encore) inscrite par son module → la page la plus proche qui existe (jamais une fenêtre vide)
 W.FALLBACK = { bags = "gear", profile = "display" }
 -- page rangée sous une page de la navigation (hors navigation, surlignée sous sa page mère)
-W.PARENT = { journal = "quests", brain = "quests", route = "quests", dungeon = "group", coach = "settings",
+W.PARENT = { journal = "quests", brain = "quests", quests = "trip", route = "trip", group = "trip", dungeon = "trip",
+  gear = "perso", bags = "perso", prof = "perso", hunter = "perso", coach = "settings",
   pet = "hunter", talents = "hunter", macros = "settings", keys = "settings", spellkeys = "settings",
   display = "settings", profile = "settings", modules = "settings", addons = "settings", options = "settings",
   tools = "settings", navlog = "settings", tab = "settings" }
 -- sous-pages de la page mère (dans cet ordre) ; la mère ouvre la dernière choisie. Onglets en haut de page, sauf
 -- W.SIDE : sous-liste à gauche façon Leatrix Plus (Réglages)
-W.SUBS = { hunter = { "pet", "talents" },
-  settings = { "display", "addons", "profile", "keys", "macros", "spellkeys", "coach", "modules", "options", "tools" } }
+W.SUBS = { hunter = { "pet", "talents" }, trip = W.TABS.trip, perso = W.TABS.perso,
+  settings = { "display", "profile", "addons", "keys", "macros", "spellkeys", "coach", "modules", "options", "tools" } }
+-- (5.3 LOOK7) Réglages rangés par thème : un petit titre gris avant le premier réglage de chaque thème
+W.SIDE_CAPS = { display = "Écran", addons = "Autres addons", keys = "Touches et macros", coach = "Avancé" }
 W.SIDE = { settings = true }
 --- id demandé → id de la page réellement dessinée (alias résolus, page absente → la plus proche, page mère → sa sous-page)
 function W.Resolve(id)
@@ -1084,8 +1092,24 @@ end
 --- page de la navigation qui contient `id` (elle-même si elle y est)
 function W.NavOf(id)
   id = W.ALIAS[id] or id
+  for _ = 1, 4 do   -- (5.3) Familier → Chasseur → Perso : on remonte jusqu'à une porte de la navigation
+    local p = W.pageIndex[id]
+    local par = (p and p.parent) or W.PARENT[id]
+    if not par or par == id then break end
+    id = par
+  end
+  return id
+end
+--- (5.3 LOOK7) la page de la famille d'onglets qui contient `id` (elle-même, ou sa page mère : Familier → Chasseur)
+function W.TabMember(id)
   local p = W.pageIndex[id]
-  return (p and p.parent) or W.PARENT[id] or id
+  local par = (p and p.parent) or W.PARENT[id]
+  local nav = W.NavOf(id)
+  local fam = W.TABS[nav]
+  if not fam then return nil, nil end
+  for _, c in ipairs(fam) do if c == id then return id, fam end end
+  for _, c in ipairs(fam) do if c == par then return par, fam end end
+  return nil, nil
 end
 --- Ajoute une page à la navigation (ordre d'appel) ; render(L) dessine avec la mise en page `L`.
 function W.AddPage(p)
@@ -1873,8 +1897,9 @@ function W.SubBar(Ly, id)
   local par = p and p.parent
   -- (5.1) page de la navigation avec des pages sœurs (Quêtes | Trajet, Groupe | Donjons) : leurs onglets sont dans
   -- l'en-tête de la fenêtre (W.HeadTabs), à droite du titre — rien de plus dans la page
-  if W.TabFamily(id) then return end
-  if not par then return end
+  local fam, member = W.TabFamily(id)
+  if fam and member == id then return end
+  if not par or (fam and W.TABS[par]) then return end
   local subs = W.SUBS[par]
   if W.SIDE[par] then
     -- (5.0) Réglages : la sous-liste est à gauche (W.SideList) ; « Tous les réglages » a sa propre liste → un retour
@@ -1901,24 +1926,23 @@ function W.SubBar(Ly, id)
 end
 --- (5.1) la famille d'onglets de `id` (W.TABS) : { {id, libellé, pastille, description} } s'il y a au moins 2 pages
 function W.TabFamily(id)
-  local p = W.pageIndex[id]
-  local par = p and p.parent
-  local fam = W.TABS[id] or (par and W.TABS[par])
+  local member, fam = W.TabMember(id)
   if not fam then return nil end
-  local inFam, list = false, {}
+  local list = {}
   for _, c in ipairs(fam) do
-    if c == id then inFam = true end
     local cp = W.pageIndex[c]
-    if cp and (c == id or not cp.guard or W.PageOn({ guard = cp.guard })) then list[#list + 1] = { c, cp.short or cp.label, W.Badge(c), cp.desc } end
+    if cp and (c == member or not cp.guard or W.PageOn({ guard = cp.guard })) then list[#list + 1] = { c, cp.short or cp.label, W.Badge(c), cp.desc } end
   end
-  if not inFam or #list < 2 then return nil end
-  return list
+  if #list < 2 then return nil end
+  return list, member
 end
 --- (5.1) les onglets d'en-tête (à droite du titre de la page) : des mots, celui qui est choisi en accent, un trait dessous
 local headTabs = {}
 W.headTabList = {}
 function W.HeadTabs(id)
-  local list = (win and W.TabFamily(id)) or {}
+  local fam, member = nil, nil
+  if win then fam, member = W.TabFamily(id) end
+  local list = fam or {}
   W.headTabList = {}
   if not win then return 0 end
   local tw = tonumber(meth(win.pageTitle, "GetStringWidth")) or 0
@@ -1942,7 +1966,7 @@ function W.HeadTabs(id)
       meth(b, "SetScript", "OnLeave", hideTip)
       headTabs[i] = b
     end
-    local on = it[1] == id
+    local on = it[1] == member
     local label = it[2] .. (it[3] and (" (" .. tostring(it[3]) .. ")") or "")
     local bw = floor(ulen(label) * AVG.M + 16)
     meth(b, "SetWidth", bw)
@@ -2206,7 +2230,7 @@ function W.BuildNav()
   if sig == navSig then return end
   navSig = sig
   local nav = win.nav
-  local y = 72
+  local y = 100
   for i, p in ipairs(pages) do
     local b = navButtons[i]
     if not b then
@@ -2279,6 +2303,16 @@ function W.SideList(Ly, par, cur)
   local y = 8
   for _, c in ipairs(W.SUBS[par] or {}) do
     local cp = W.pageIndex[c]
+    local cap = cp and W.SIDE_CAPS and W.SIDE_CAPS[c]
+    if cap then   -- (5.3 LOOK7) petit titre gris du thème (Écran, Autres addons, Touches et macros, Avancé)
+      if y > 8 then y = y + 6 end
+      local fs = acquire(pool("sidecap", function() local f = text(content, "S", "muted") meth(f, "SetWordWrap", false) return f end))
+      meth(fs, "SetText", safe(cap))
+      meth(fs, "SetTextColor", tok("muted", 0.6, 0.6, 0.63))
+      Ly.at(fs, PAD + 8, y + 2)
+      Ly.rec("sidecap", PAD + 8, y + 2, SIDE_W - 8, 14, cap)
+      y = y + 18
+    end
     if cp then
       local b = acquire(p)
       local on = c == cur
@@ -2459,11 +2493,12 @@ local function buildWindow()
   meth(close, "SetScript", "OnClick", function() W.Close() end)
   meth(close, "SetScript", "OnEnter", function(self) W.Tooltip(self, "Fermer", nil, "Clic : fermer (Échap aussi)") end)
   meth(close, "SetScript", "OnLeave", hideTip)
-  local ok, eb = pcall(G.CreateFrame, "EditBox", "TreeAIMainSearch", top, "InputBoxTemplate")
-  if not ok or not eb then ok, eb = pcall(G.CreateFrame, "EditBox", "TreeAIMainSearch", top) end
+  -- (5.3 LOOK7) la recherche est en haut de la colonne de gauche (sous le nom), l'en-tête garde le titre et ses onglets
+  local ok, eb = pcall(G.CreateFrame, "EditBox", "TreeAIMainSearch", win.nav, "InputBoxTemplate")
+  if not ok or not eb then ok, eb = pcall(G.CreateFrame, "EditBox", "TreeAIMainSearch", win.nav) end
   if ok and eb then
-    meth(eb, "SetSize", 220, 24)
-    meth(eb, "SetPoint", "TOPRIGHT", close, "TOPLEFT", -16, 0)
+    meth(eb, "SetSize", NAV_W - 2 * PAD, 22)
+    meth(eb, "SetPoint", "TOPLEFT", win.nav, "TOPLEFT", PAD, -68)
     meth(eb, "SetAutoFocus", false)
     meth(eb, "SetMaxLetters", 40)
     if not eb.Left then   -- sans modèle : fond à nous
@@ -2472,7 +2507,7 @@ local function buildWindow()
     end
     eb.hint = text(eb, "S", "muted")
     meth(eb.hint, "SetPoint", "LEFT", eb, "LEFT", 6, 0)
-    meth(eb.hint, "SetText", "Rechercher une action, un réglage…")
+    meth(eb.hint, "SetText", "Rechercher…")
     meth(eb, "SetScript", "OnTextChanged", function(self)
       local v = meth(self, "GetText") or ""
       if v ~= "" then meth(self.hint, "Hide") else meth(self.hint, "Show") end
@@ -2482,7 +2517,7 @@ local function buildWindow()
     meth(eb, "SetScript", "OnEnterPressed", function(self) meth(self, "ClearFocus") end)
     win.search = eb
   end
-  meth(win.pageTitle, "SetPoint", "RIGHT", eb or close, "LEFT", -10, 0)
+  meth(win.pageTitle, "SetPoint", "RIGHT", close, "LEFT", -10, 0)
   -- contenu défilant
   local okS, sc = pcall(G.CreateFrame, "ScrollFrame", "TreeAIMainScroll", win, "UIPanelScrollFrameTemplate")
   if not okS or not sc then sc = G.CreateFrame("ScrollFrame", "TreeAIMainScroll", win) end
@@ -2564,6 +2599,9 @@ function W.Render()
   meth(content, "Show")
   local ttl = p.title
   if type(ttl) == "function" then ttl = try(ttl) end
+  -- (5.3 LOOK7) page d'une famille d'onglets (Trajet, Perso) : le titre est le nom de la porte, les onglets le suivent
+  local famNav = W.TabFamily(id) and W.pageIndex[W.NavOf(id)]
+  if famNav then ttl = famNav.title or famNav.label end
   meth(win.pageTitle, "SetText", safe(ttl or p.label))
   meth(win.pageSub, "SetText", safe(p.sub and (type(p.sub) == "function" and (try(p.sub) or "") or p.sub) or ""))
   local navPage = W.pageIndex[W.NavOf(id)]
@@ -2874,6 +2912,12 @@ end
 -- (4.3 V43) Chasseur (familier, talents) et Macros & touches : deux pages mères au lieu de « Personnage »
 W.AddPage({ id = "hunter", label = "Chasseur", icon = ICON .. "Ability_Hunter_BeastCall", title = "Chasseur",
   desc = "Familier, aides de chasseur, talents", render = mother("hunter") })
+-- (5.3 LOOK7) les deux portes qui regroupent : elles ouvrent leur dernier onglet choisi (W.Resolve) ; dessinées seules
+-- seulement si aucun de leurs onglets n'existe
+W.AddPage({ id = "trip", label = "Trajet", icon = TAB_ICON.route, title = "Trajet",
+  desc = "Quêtes, étapes du trajet, groupe, donjons", render = mother("trip") })
+W.AddPage({ id = "perso", label = "Perso", icon = ICON .. "INV_Chest_Chain", title = "Perso",
+  desc = "Équipement, sacs, métiers, chasseur", render = mother("perso") })
 local function modOff(name) local m = T.modules and T.modules[name] return not (m and m._active) end
 --- (4.3 V43) Chasseur → Familier : l'état du familier (lu dans le jeu), les aides de chasseur et les conseils
 --- « Familier » de Conseils pro ; rien d'automatique (nourrir, appeler = tes touches)
@@ -3166,11 +3210,15 @@ W.DISPLAY = {
   { id = "guide", sec = "main", label = "Guidage des quêtes", preview = "Trajet, boussole et repères de quêtes : tout allumer ou tout couper d'un clic",
     on = function() local Sc = T.Shortcuts return not (Sc and Sc.GuideOn) or Sc.GuideOn() end,
     set = function(v) local Sc = T.Shortcuts if Sc and Sc.SetGuide then Sc.SetGuide(v) end end, combatOK = true },
-  { id = "strip", sec = "main", label = "Bande d'actions rapides", preview = "Une rangée fine : Guide ON · Rendre · Prendre · Zone | Sacs · Équip. · Métiers | Groupe",
+  { id = "strip", sec = "main", label = "Bande d'actions rapides", preview = "Une rangée fine : guidage, quêtes, sacs, équipement, métiers, groupe, TreeAI",
     on = function() local d = dbOf("Shortcuts") return modOn("Shortcuts") and not (d and d.strip == false) end,
     set = function(v) local d = dbOf("Shortcuts") if v and not modOn("Shortcuts") then setMod("Shortcuts", true) end
       if d then d.strip = v and true or false end
       local Sc = T.Shortcuts if Sc and Sc.OnOptionChanged then pcall(Sc.OnOptionChanged, Sc, "strip") end end },
+  { id = "stripCalm", sec = "main", label = "Bande calme", preview = "Seulement ce qui a un nombre ou est en cours (icône + nombre)",
+    on = function() local d = dbOf("Shortcuts") return not (d and d.calm == false) end,
+    set = function(v) local d = dbOf("Shortcuts") if d then d.calm = v and true or false end
+      local Sc = T.Shortcuts if Sc and Sc.OnOptionChanged then pcall(Sc.OnOptionChanged, Sc, "calm") end end, combatOK = true },
   { id = "stripCompact", sec = "main", label = "Bande en mode compact", preview = "Icônes seules, sans les mots (elle prend deux fois moins de place)",
     on = function() local d = dbOf("Shortcuts") return (d and d.text == false) and true or false end,
     set = function(v) local d = dbOf("Shortcuts") if d then d.text = not v end
@@ -3623,7 +3671,33 @@ if type(T.SetEditMode) == "function" and not W._wrappedEdit then
   end
 end
 
+--- (5.3 LOOK7) LA migration d'un joueur 5.2 (une fois par personnage, rien d'autre ne bouge) : sa dernière page et ses
+--- derniers onglets suivent les cinq portes (Quêtes / Groupe → Trajet, Équipement / Sacs / Métiers / Chasseur → Perso),
+--- la bande passe en « calme » sauf s'il avait demandé les boutons en plus ou le mode compact (son choix reste) ;
+--- positions sauvegardées (fenêtre, bande, bloc) gardées telles quelles.
+W.LAYOUT_V = 7
+function W.MigrateLayout()
+  local S = T.Shortcuts
+  if type(W.db) == "table" and (tonumber(W.db.layoutV) or 0) < W.LAYOUT_V then
+    if S and type(S.db) == "table" then S.db.calm = not (S.db.more == true or S.db.text == false) end
+    W.db.layoutV = W.LAYOUT_V
+  end
+  local c = W.char
+  if type(c) ~= "table" or (tonumber(c.layoutV) or 0) >= W.LAYOUT_V then return false end
+  if type(c.sub) ~= "table" then c.sub = {} end
+  local page = type(c.page) == "string" and c.page or nil
+  if page then page = W.ALIAS[page] or page end
+  if page then
+    for door, fam in pairs(W.TABS) do
+      for _, id in ipairs(fam) do if id == page and c.sub[door] == nil then c.sub[door] = page end end
+    end
+    if c.sub.hunter and c.sub.perso == nil and page == c.sub.hunter then c.sub.perso = "hunter" end
+  end
+  c.layoutV = W.LAYOUT_V
+  return true
+end
 function W:OnEnable()
+  pcall(W.MigrateLayout)
   -- (4.1 STRIP) une fois : la carte coupée aussi chez ceux qui l'avaient (le joueur peut la rallumer dans les options)
   if W.db and not W.db.cardOff41 then W.db.cardOff41 = true W.db.card = false end
   if cardOn() then

@@ -36,7 +36,8 @@ return function(M, ctx)
     for _, pg in ipairs(W.PAGES) do ids[#ids + 1] = pg.id end
     local nav = table.concat(ids, ",")
     -- (5.1 LOOK) 9 catégories au plus : « Conseils pro » est rangé dans Réglages (toujours joignable : W.Open("coach"))
-    check((nav:gsub(",bags", "")):find("^home,quests,group,gear,prof,hv,hunter,settings"), "navigation 5.1 (" .. nav .. ")")
+    -- (5.3 LOOK7) cinq portes ; Conseils pro toujours dans Réglages
+    check(nav:find("^home,trip,perso,hv,settings,") and W.NavOf("coach") == "settings", "navigation 5.3 (" .. nav .. ")")
     check(W.pageIndex.coach and W.NavOf("coach") == "settings" and W.Resolve("coach") == "coach", "page « Conseils pro » rangée dans Réglages, toujours joignable")
   end
 

@@ -272,8 +272,8 @@ function N.IdleText()
 end
 
 -- ===================================================================== le petit bloc (contre la colonne Suivi Forever)
-local block, rows, title, rule, more = nil, {}, nil, nil, nil
-local ROW_H, HEAD_H, PAD = 15, 19, 10
+local block, rows, title, more = nil, {}, nil, nil
+local ROW_H, HEAD_H, PAD = 15, 15, 10
 local function blockWanted()
   if not (N._active and N.db and N.db.block ~= false) then return false end
   local A = T.Addons
@@ -313,16 +313,15 @@ local function ensureBlock()
   meth(f, "SetClampedToScreen", true)
   f.bg = meth(f, "CreateTexture", nil, "BACKGROUND")
   if f.bg then meth(f.bg, "SetAllPoints", f) color(f.bg, 0, 0, 0, 0.20) end
-  -- en-tête comme une section de la colonne : titre or, à droite « TreeAI » (clic = la fenêtre), un trait fin dessous
-  title = fstring(f, "M", "gold")
+  -- (5.3 LOOK7) en-tête calme : un seul petit mot gris « Maintenant » (clic = la fenêtre TreeAI) ; plus de « TreeAI »
+  -- à droite ni de trait doré dessous (le fond et l'écart suffisent à séparer le bloc de la colonne)
+  title = fstring(f, "S", "muted")
   if title then meth(title, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD, -3) meth(title, "SetText", "Maintenant") end
   local okB, mb = pcall(G.CreateFrame, "Button", "TreeAINowOpen", f)
   if okB and mb then
     more = mb
-    meth(mb, "SetSize", 46, HEAD_H - 4)
-    meth(mb, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -PAD + 2, -2)
-    mb.t = fstring(mb, "S", "muted")
-    if mb.t then meth(mb.t, "SetPoint", "RIGHT", mb, "RIGHT", -2, 0) meth(mb.t, "SetJustifyH", "RIGHT") meth(mb.t, "SetText", "TreeAI") end
+    meth(mb, "SetSize", 90, HEAD_H - 2)
+    meth(mb, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD - 2, -1)
     meth(mb, "SetScript", "OnClick", function() local W = T.Window if W and W.Toggle then T:UserAction(function() W.Toggle("home") end) end end)
     meth(mb, "SetScript", "OnEnter", function(self)
       local tt = G.GameTooltip
@@ -334,13 +333,6 @@ local function ensureBlock()
       meth(tt, "Show")
     end)
     meth(mb, "SetScript", "OnLeave", hideTip)
-  end
-  rule = meth(f, "CreateTexture", nil, "ARTWORK")
-  if rule then
-    meth(rule, "SetHeight", 1)
-    meth(rule, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD, -HEAD_H + 1)
-    meth(rule, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -PAD, -HEAD_H + 1)
-    color(rule, 1, 0.82, 0.2, 0.22)
   end
   meth(f, "Hide")
   return block

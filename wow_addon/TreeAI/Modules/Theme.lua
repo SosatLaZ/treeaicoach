@@ -23,7 +23,8 @@ local BAR_BLIZ = "Interface\\TargetingFrame\\UI-StatusBar"
 -- 6-10 %, jamais dorés ; aucun dégradé, aucune tuile colorée, rien qui pulse.
 local ACCENT = { 0.45, 0.74, 1, 1 }
 local COMMON = {
-  gold = { 1, 0.82, 0.2, 1 }, accent = ACCENT,
+  -- (5.3 LOOK7) UN accent : les titres (ancien « or ») sont un blanc chaud, distingués par leur taille, plus par la couleur
+  gold = { 0.96, 0.93, 0.86, 1 }, accent = ACCENT,
   prio1 = { 0.70, 0.72, 0.76, 1 }, prio2 = { 0.95, 0.95, 0.95, 1 }, prio3 = { 1, 0.42, 0.36, 1 },
   good = { 0.45, 0.82, 0.52, 1 }, bad = { 1, 0.42, 0.36, 1 }, warn = { 1, 0.66, 0.28, 1 },
   -- états et rôles communs à tous les thèmes : allumé / coupé, touche, nombre, bouton d'action
@@ -93,8 +94,10 @@ Th.KINDS = KINDS
 local skins = setmetatable({}, { __mode = "k" })   -- frame -> { kind, opts, tex }
 local fonts = setmetatable({}, { __mode = "k" })   -- fontstring -> size letter
 -- (5.0 LOOK) N = 11 px (mots des boutons posés sur l'écran : lisibles à l'échelle d'interface 0,64), H = titre de fenêtre
-local SIZES = { S = { "GameFontHighlightSmall", 10 }, N = { "GameFontHighlightSmall", 11 }, M = { "GameFontHighlight", 12 },
-  L = { "GameFontNormalLarge", 14 }, H = { "GameFontNormalHuge", 16 } }   -- (5.1) titres plus petits : 14 / 16
+-- (5.3 LOOK7) DEUX tailles de texte, partout : 11 (texte, boutons, nombres, légendes) et 14 (titres). Les rôles
+-- S / N / M et L / H restent (les modules les nomment) mais ne valent plus que ces deux tailles.
+local SIZES = { S = { "GameFontHighlightSmall", 11 }, N = { "GameFontHighlightSmall", 11 }, M = { "GameFontHighlight", 11 },
+  L = { "GameFontNormalLarge", 14 }, H = { "GameFontNormalLarge", 14 } }
 -- (REVIEW) un seul rythme d'espacement et de hauteurs pour tous les cadres TreeAI (menus, fenêtres, lignes)
 Th.SIZES = SIZES
 Th.SPACE = { xs = 2, s = 4, m = 8, l = 12, xl = 16 }
@@ -967,7 +970,7 @@ Th.V = 6   -- (5.1 LOOK) V6 : plat, fin, translucide ; un accent ; bande d'une r
 Th.TOKENS = {
   grid = 4,                                                              -- tout est posé sur une grille de 4 px
   space = Th.SPACE,                                                      -- xs 2 · s 4 · m 8 · l 12 · xl 16
-  font = { S = 10, N = 11, M = 12, L = 14, H = 16 },                     -- px (× l'échelle du thème)
+  font = { S = 11, N = 11, M = 11, L = 14, H = 14 },                     -- px (× l'échelle du thème) : 2 tailles (5.3)
   border = 1,                                                            -- liseré : 1 px, partout
   -- fonds : menus et fenêtres opaques ; petits cadres posés sur l'écran à moitié transparents, leurs boutons pleins
   -- (5.1) tout est translucide ; idle / combat = alpha de la bande au repos / en combat (pleine au survol)
@@ -1179,7 +1182,7 @@ function Th:ActionButton(parent, opts)
     if self2.countText then
       meth(self2.countText, "ClearAllPoints")
       if k2 == "slim" and self2.label then
-        meth(self2.countText, "SetPoint", "LEFT", self2.label, "RIGHT", 3, 0)
+        meth(self2.countText, "SetPoint", "LEFT", (st.label == "" and self2.icon) or self2.label, "RIGHT", 3, 0)
         local n = tonumber(st.count)
         if n and n > 0 then meth(self2.countText, "Show") else meth(self2.countText, "Hide") end
       else meth(self2.countText, "Hide") end
@@ -1196,7 +1199,16 @@ function Th:ActionButton(parent, opts)
   function b.Set(self2, v)
     local st = self2.__st
     if v.icon ~= nil and v.icon ~= st.icon then st.icon = v.icon Th:SetIcon(self2.icon, v.icon) end
-    if v.label ~= nil and self2.label and v.label ~= st.label then st.label = v.label meth(self2.label, "SetText", v.label) end
+    if v.label ~= nil and self2.label and v.label ~= st.label then
+      st.label = v.label
+      meth(self2.label, "SetText", v.label)
+      -- (5.3 LOOK7) forme « slim » sans mot (bande calme) : le nombre colle à l'icône
+      if st.kind == "slim" and self2.countText then
+        meth(self2.countText, "ClearAllPoints")
+        if v.label == "" and self2.icon then meth(self2.countText, "SetPoint", "LEFT", self2.icon, "RIGHT", 3, 0)
+        else meth(self2.countText, "SetPoint", "LEFT", self2.label, "RIGHT", 3, 0) end
+      end
+    end
     if v.key ~= st.key or v.key == false then
       st.key = v.key or nil
       if self2.keyText then meth(self2.keyText, "SetText", st.key or "") end
@@ -1246,7 +1258,8 @@ function Th:ActionButton(parent, opts)
         if not cw or cw <= 0 then cw = #tostring(math.floor(n)) * 6 end
         cw = cw + 3
       end
-      need = math.max(minW or 0, math.floor(K.slim.pad - 1 + (st.isz or K.slim.icon) + 4 + st.tw + cw + K.slim.pad + 0.5))
+      local lw = (st.tw > 0) and (4 + st.tw) or 0
+      need = math.max(minW or 0, math.floor(K.slim.pad - 1 + (st.isz or K.slim.icon) + lw + cw + K.slim.pad + 0.5))
     else need = math.max(minW or 0, math.floor(K.button.pad + (st.isz or K.button.icon) + 2 + st.tw + K.button.pad + 0.5)) end
     meth(self2, "SetWidth", need)
     return need

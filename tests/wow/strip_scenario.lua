@@ -28,6 +28,10 @@ return function(M, ctx)
   if not check(geo ~= nil, "strip_scenario needs --geometry") then return end
   local S, W = T.Shortcuts, T.Window
   if not check(S and S.State and S.Strip and W, "Shortcuts (actions rapides) + Window loaded") then return end
+  -- (5.3 LOOK7) ce scénario éprouve la bande COMPLÈTE (chaque bouton, son mot, sa touche) : « bande calme » décochée ;
+  -- la bande calme (d'office) est éprouvée par look6_scenario / look7_scenario
+  S.db.calm = false
+  if S.OnOptionChanged then S:OnOptionChanged("calm") end
   local UIP = UIParent
   local function out(s) io.write("STRIP ", s, "\n") end
   local function blocked() return #(M.blocked or {}) end

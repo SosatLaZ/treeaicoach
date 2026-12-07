@@ -710,7 +710,7 @@ W.AddPage({ id = "quests", label = "Quêtes", icon = W.TAB_ICON.quests, title = 
 })
 
 -- ===================================================================== (4.3 V43) page « Trajet » : tous les arrêts
-W.AddPage({ id = "route", label = "Trajet", icon = W.TAB_ICON.route, title = "Trajet",
+W.AddPage({ id = "route", label = "Trajet", short = "Étapes", icon = W.TAB_ICON.route, title = "Trajet",
   desc = "Tous les arrêts dans l'ordre, la zone de travail, les zones à faire",
   sub = function() return W.RouteSub() end,
   top = function()

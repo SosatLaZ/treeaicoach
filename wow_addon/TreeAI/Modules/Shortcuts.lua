@@ -31,11 +31,12 @@ local S = T:RegisterModule("Shortcuts", {
   title = "Actions rapides",
   description = "La bande d'actions rapides : Guidage quêtes ON / OFF, Rendre, Prendre, Suivant, Zone, Vite, Sacs, Équipement, Métiers, Groupe, TreeAI.",
   defaults = { enabled = true, strip = true, text = true, keys = true, stripLocked = false, stripScale = 100,
-               keysHint = true, hideCombat = false, guide = true, more = false, fade = true,
+               keysHint = true, hideCombat = false, guide = true, more = false, fade = true, calm = true,
                actionBar = false, dock = true, locked = false, labels = true, scale = 100 },
   charDefaults = { pos = nil, strip = nil },
   options = {
     { section = "Actions rapides", key = "strip", type = "toggle", label = "Afficher la bande d'actions rapides" },
+    { key = "calm", type = "toggle", label = "Bande calme : seulement ce qui a un nombre ou est en cours (icône + nombre)" },
     { key = "text", type = "toggle", label = "Un mot à côté de chaque icône (décoché : mode compact, icônes seules)" },
     { key = "more", type = "toggle", label = "Boutons en plus sur la bande : Suivant, Vite" },
     { key = "fade", type = "toggle", label = "Bande estompée au repos et en combat (pleine au survol)" },
@@ -609,9 +610,17 @@ local function dims()
 end
 --- un bouton de la bande est-il montré ? (« Suivant » / « Vite » : seulement avec l'option « Boutons en plus » ;
 --- « Suivant » revient tout seul pendant une session — courses en ville, session métier : c'est SON bouton)
+-- (5.3 LOOK7) « bande calme » (d'office) : au repos, seulement ce qui sert maintenant — un nombre, le mode en cours,
+-- le bouton TreeAI ; tout le reste (Prendre sans quête, Groupe sans rien, Métiers sans achat) revient de lui-même
+-- quand il a quelque chose à dire. Touches, /tai boutons, la fenêtre et la recherche gardent chaque action.
+function S.Calm() return (S.db and S.db.calm ~= false) and true or false end
 local function onStrip(st)
-  if not st.extra or (S.db and S.db.more == true) then return true end
-  return st.id == "suivant" and type(T.focus) == "table" and type(T.FocusStep) == "function"
+  if st.extra and not (S.db and S.db.more == true) then
+    return st.id == "suivant" and type(T.focus) == "table" and type(T.FocusStep) == "function"
+  end
+  if not S.Calm() or st.id == "fenetre" or st.extra then return true end
+  if st.disabled then return false end
+  return st.active == true or (tonumber(st.count) or 0) > 0
 end
 S.OnStrip = onStrip
 -- estompée au repos et en combat, pleine au survol (option « fade ») : aucun OnUpdate, un seul SetAlpha par changement
@@ -656,6 +665,11 @@ function S.ApplyAlpha()
   if not strip then return end
   local a = S.Alpha()
   if S._alpha ~= a then S._alpha = a meth(strip, "SetAlpha", a) end
+  local dots = (S._hover or not S.Calm()) and true or false
+  if grip and grip.dots and grip._dots ~= dots then
+    grip._dots = dots
+    for _, d in ipairs(grip.dots) do if dots then meth(d, "Show") else meth(d, "Hide") end end
+  end
 end
 --- la souris entre sur la bande (ou un de ses boutons) / en sort ; la sortie attend 0,6 s (passage d'un bouton à l'autre)
 function S.Hover(on)
@@ -840,9 +854,10 @@ local function ensureStrip()
     meth(h, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", 2, 2)
     meth(h, "RegisterForClicks", "RightButtonUp")
     meth(h, "RegisterForDrag", "LeftButton")
-    for i = 1, 3 do   -- (5.1) trois petits points gris (plus de poignée dorée)
+    h.dots = {}
+    for i = 1, 3 do   -- (5.1) trois petits points gris (plus de poignée dorée) ; (5.3) bande calme : au survol seulement
       local d = meth(h, "CreateTexture", nil, "ARTWORK")
-      if d then meth(d, "SetSize", 2, 2) meth(d, "SetPoint", "CENTER", h, "CENTER", 0, (2 - i) * 5) tcolor(d, "muted", 0.6, 0.6, 0.63, 0.8) end
+      if d then meth(d, "SetSize", 2, 2) meth(d, "SetPoint", "CENTER", h, "CENTER", 0, (2 - i) * 5) tcolor(d, "muted", 0.6, 0.6, 0.63, 0.8) h.dots[i] = d end
     end
     local hl = meth(h, "CreateTexture", nil, "HIGHLIGHT")
     if hl then meth(hl, "SetAllPoints", h) color(hl, 1, 1, 1, 0.10) end
@@ -913,7 +928,7 @@ function S.Strip() return strip end
 function S.Buttons()
   local out = {}
   for id, b in pairs(btns) do if b and id ~= "guide" then out[id] = b end end
-  if S.compact and btns.guide then out.guide = btns.guide elseif pill then out.guide = pill end
+  if (S.compact or S.Calm()) and btns.guide then out.guide = btns.guide elseif pill then out.guide = pill end
   return out
 end
 
@@ -1271,9 +1286,10 @@ function S.LayoutStrip(compact)
   S.lastState = states
   if compact == nil then compact = S.compact or false end
   if S.db.text == false then compact = true end
+  local calm = S.Calm()
   -- 1re fois (connexion, /reload) : les boutons sont créés sur quelques images, 3 par image (jamais 10 boutons et
   -- leurs textures dans la même image), puis la bande est disposée et montrée
-  local missing = false
+  local missing = (compact or calm) and btns.guide == nil   -- (5.3 : la pastille en icône est créée par étapes elle aussi)
   for _, st in ipairs(states) do if onStrip(st) and btns[st.id] == nil then missing = true break end end
   if missing then
     local tnow = tonumber((G.GetTime and G.GetTime())) or 0
@@ -1282,6 +1298,7 @@ function S.LayoutStrip(compact)
       local i = 0
       local function step()
         local n = 0
+        if (compact or calm) and btns.guide == nil then button("guide") n = 1 end
         while n < 3 and i < #states do
           i = i + 1
           if onStrip(states[i]) and btns[states[i].id] == nil then button(states[i].id) n = n + 1 end
@@ -1308,8 +1325,8 @@ function S.LayoutStrip(compact)
     end
   end
   local guideOn = S.GuideOn()
-  -- la pastille du guidage : un point + « Guide ON » (compact : une icône qui s'éteint)
-  if compact then
+  -- la pastille du guidage : un point + « Guide ON » (compact / calme : une icône qui s'éteint)
+  if compact or calm then
     local b = button("guide")
     if b then
       b:SetLayout("icon")
@@ -1319,7 +1336,7 @@ function S.LayoutStrip(compact)
       b:Fit(t.compact)
       meth(b, "Show")
       shown[b] = true
-      x = x + t.compact + t.gap
+      x = x + t.compact + (calm and 3 or t.gap)
     end
     if pill then meth(pill, "Hide") end
   elseif pill then
@@ -1334,7 +1351,9 @@ function S.LayoutStrip(compact)
   for _, grp in ipairs(S.GROUPS) do
     local list = byGroup[grp.id]
     if list and #list > 0 then
-      if grp.id ~= "quetes" then
+      if calm then
+        x = x + (grp.id ~= "quetes" and 6 or 0)   -- (calme : un écart, pas de trait)
+      elseif grp.id ~= "quetes" then
         nSep = nSep + 1
         local d = separator(nSep)
         if d then
@@ -1349,7 +1368,7 @@ function S.LayoutStrip(compact)
         local b = button(st.id)
         if b then
           b:SetLayout(compact and "icon" or "slim")
-          b:Set({ icon = st.icon, label = st.short or st.label, count = st.count, active = st.active, disabled = st.disabled })
+          b:Set({ icon = st.icon, label = (calm and not compact and st.id ~= "fenetre") and "" or (st.short or st.label), count = st.count, active = st.active, disabled = st.disabled })
           local w = b:Fit(compact and t.compact or nil)
           meth(b, "ClearAllPoints")
           meth(b, "SetPoint", "TOPLEFT", strip, "TOPLEFT", x, -s.pad)
@@ -1377,15 +1396,17 @@ function S.Paint()
   for _, st in ipairs(S.lastState or {}) do
     local b = btns[st.id]
     if b and onStrip(st) then
-      b:Set({ icon = st.icon, label = st.short or st.label, count = st.count, active = st.active, disabled = st.disabled })
+      b:Set({ icon = st.icon, label = (S.Calm() and not S.compact and st.id ~= "fenetre") and "" or (st.short or st.label), count = st.count, active = st.active, disabled = st.disabled })
     end
   end
-  if pill and not S.compact then pill:SetOn(guideOn) end
+  local iconGuide = S.compact or S.Calm()
+  if pill and not iconGuide then pill:SetOn(guideOn) end
   local gb = btns.guide
-  if gb and S.compact then gb:Set({ icon = "Interface\\Icons\\Ability_Tracking", active = guideOn, disabled = not guideOn }) end
+  if gb and iconGuide then gb:Set({ icon = "Interface\\Icons\\Ability_Tracking", active = guideOn, disabled = not guideOn }) end
 end
 local function sizeSig(states)
-  local t = { S.db and S.db.text ~= false and "T" or "t", S.db and S.db.more and "M" or "m", type(T.focus) == "table" and "F" or "f" }
+  local t = { S.db and S.db.text ~= false and "T" or "t", S.db and S.db.more and "M" or "m", type(T.focus) == "table" and "F" or "f",
+    S.Calm() and "C" or "c" }
   -- (5.1) le nombre est écrit après le mot : son nombre de chiffres change la largeur du bouton
   for _, st in ipairs(states) do
     if onStrip(st) then
@@ -1450,7 +1471,9 @@ function S.DumpLine()
           (st.key and (" [" .. st.key .. "]") or "") .. (st.active and " *" or "") .. (st.disabled and " (coupé)" or "")
       end
     end
-    if #names > 0 then
+    if #names == 0 and grp.id == "quetes" then   -- (5.3 bande calme : la pastille reste, même sans bouton de quête)
+      parts[#parts + 1] = "Quêtes [Guidage quêtes " .. (S.GuideOn() and "ON" or "OFF") .. "]"
+    elseif #names > 0 then
       local head = grp.cap and (grp.cap .. (grp.id == "quetes" and (" [Guidage quêtes " .. (S.GuideOn() and "ON" or "OFF") .. "]") or "") .. " : ") or ""
       parts[#parts + 1] = head .. table.concat(names, " · ")
     end
@@ -1849,7 +1872,8 @@ function S:OnDisable()
 end
 function S:OnOptionChanged(key)
   if key == "fade" then S._alpha = nil S.ApplyAlpha() return end
-  if key == "strip" or key == "text" or key == "keys" or key == "keysHint" or key == "more" then
+  if key == "strip" or key == "text" or key == "keys" or key == "keysHint" or key == "more" or key == "calm" then
+    if grip then grip._dots = nil end S._alpha = nil
     lastSizeSig, lastWide, S.compact = nil, nil, nil
     if stripOn() then S.Refresh(true) elseif strip then meth(strip, "Hide") end
     return

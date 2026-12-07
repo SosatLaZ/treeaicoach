@@ -60,9 +60,11 @@ def test_clean_screen_defaults() -> None:
 
 def test_window_navigation_declared() -> None:
     src = _src("Window.lua")
-    # (5.0 LOOK) 11 categories at most: « Sacs » joins when its module registers the page, Macros & touches → Réglages
-    assert 'W.NAV = { "home", "quests", "group", "gear", "bags", "prof", "hv", "hunter", "settings" }' in src
-    assert 'W.ALIAS = { now = "home", maintenant = "home", accueil = "home", perso = "gear", binds = "keys",' in src
+    # (5.3 LOOK7) five doors: Maintenant · Trajet (Quêtes | Étapes | Groupe | Donjons) · Perso (Équipement | Sacs |
+    # Métiers | Chasseur) · HV · Réglages; every old id is an alias, a tab or a sub-page
+    assert 'W.NAV = { "home", "trip", "perso", "hv", "settings" }' in src
+    assert 'W.TABS = { trip = { "quests", "route", "group", "dungeon" }, perso = { "gear", "bags", "prof", "hunter" } }' in src
+    assert 'W.ALIAS = { now = "home", maintenant = "home", accueil = "home", binds = "keys",' in src
     # first opening: the right half, never the centre
     assert 'anchorTo(win, "CENTER", 0, 40)' not in src
     assert 'anchorTo(f, "RIGHT", -(inset or W.FIRST.right), W.FIRST.y)' in src

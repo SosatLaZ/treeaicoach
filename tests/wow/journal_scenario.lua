@@ -236,7 +236,7 @@ return function(M, ctx)
   local hub
   -- (4.1 LAYOUT) la page Journal est une sous-page de « Quêtes » (hors navigation) : « Faire le ménage » y mène
   for _, e in ipairs(H.Entries()) do if e.id == "tab:journal" then hub = e end end
-  check(not hub and W.pageIndex.journal.hidden and W.NavOf("journal") == "quests", "Journal : sous-page de « Quêtes »")
+  check(not hub and W.pageIndex.journal.hidden and W.pageIndex.journal.parent == "quests" and W.NavOf("journal") == "trip", "Journal : sous-page de « Quêtes » (porte Trajet)")
 
   local function row(qid)
     for _, f in ipairs(win.content.__children) do

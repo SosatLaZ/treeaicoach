@@ -211,7 +211,8 @@ return function(M, ctx)
       -- never in the middle of the screen (the character, the fight)
       check(not overlap(r, { l = SW * 0.38, b = SH * 0.34, w = SW * 0.24, h = SH * 0.30 }), tag .. " : jamais au milieu de l'écran")
     end
-    check(stripInside(tag) >= 7, tag .. " : au moins 7 boutons")
+    -- (5.3 LOOK7) bande calme : la pastille, ce qui a un nombre, TreeAI
+    check(stripInside(tag) >= 2, tag .. " : au moins 2 boutons (bande calme)")
     local bad = S.Audit()
     check(#bad == 0, tag .. " : chaque bouton a une action et une infobulle (" .. table.concat(bad, " ; ") .. ")")
     out("  bande : " .. S.DumpLine())
@@ -263,7 +264,7 @@ return function(M, ctx)
       nPages = nPages + 1
     end
     out(("  fenêtre : %d pages dessinées sans chevauchement, navigation de %d catégories"):format(nPages, W.navCount or 0))
-    check((W.navCount or 0) >= 8 and (W.navCount or 99) <= 11, tag .. " : 8 à 11 catégories (" .. tostring(W.navCount) .. ")")
+    check((W.navCount or 0) == 5, tag .. " : cinq portes (" .. tostring(W.navCount) .. ")")
     W.Close()
     M.Advance(0.5, 0.1)
     hygiene()
@@ -392,8 +393,8 @@ return function(M, ctx)
     check(ulen(p.label) * 6.6 <= W.NAV_W - 16 - 32 - 22 + 1, "catégorie « " .. p.label .. " » : le nom tient dans la colonne")
   end
   out("navigation : " .. table.concat(names, " · "))
-  check(#nav <= 9 and #nav >= 7, "9 catégories au plus (" .. #nav .. ")")
-  check(names[1] == "Maintenant" and names[2] == "Quêtes" and names[#names] == "Réglages", "Maintenant d'abord, Réglages à la fin")
+  check(#nav == 5, "cinq portes (" .. #nav .. ")")
+  check(names[1] == "Maintenant" and names[2] == "Trajet" and names[3] == "Perso" and names[#names] == "Réglages", "Maintenant d'abord, Réglages à la fin")
   -- guarded: « Sacs » only once its module registered a page
   local hasBags = W.pageIndex.bags ~= nil
   if not hasBags then
@@ -405,10 +406,9 @@ return function(M, ctx)
       render = function(Ly) Ly.note("Note d'essai.", "info") Ly.card("Carte", { "Ligne 1", "Ligne 2" }) Ly.kv("Places libres", "12")
         Ly.legend(Th.LEGEND.bags) Ly.toggle({ id = "t", label = "Bascule d'essai", desc = "Une ligne d'explication", on = true, set = function() end }) end })
     W.Render()
-    local n2 = W.NavPages()
-    local found = false
-    for _, p in ipairs(n2) do if p.id == "bags" then found = true end end
-    check(found and W.navCount == #nav + 1 and W.navCount <= 9, "page Sacs inscrite par son module : elle entre dans la navigation (" .. tostring(W.navCount) .. ")")
+    -- (5.3 LOOK7) inscrite par son module : elle devient un onglet de la porte Perso (la navigation garde cinq portes)
+    W.headTabList = {}
+    check(W.NavOf("bags") == "perso" and W.navCount == #nav, "page Sacs inscrite par son module : onglet de Perso (" .. tostring(W.navCount) .. ")")
     W.Select("bags")
     local n = 0
     for _, r in ipairs(W.lastLay.rects) do if r.kind == "action" then n = n + 1 end end
@@ -418,7 +418,8 @@ return function(M, ctx)
     check(W.Resolve("sacs") == "bags" and W.Resolve("inventaire") == "bags", "alias français : sacs, inventaire")
   end
   -- redirects for old page ids
-  local RED = { now = "home", maintenant = "home", perso = "gear", binds = "keys", journal = "journal", tools = "tools", macros = "macros", keys = "keys",
+  check(W.NavOf(W.Resolve("perso")) == "perso" and W.NavOf(W.Resolve("trip")) == "trip", "portes Perso / Trajet : leur dernier onglet")
+  local RED = { now = "home", maintenant = "home", binds = "keys", journal = "journal", tools = "tools", macros = "macros", keys = "keys",
     options = "options", display = "display", affichage = "display",
     touches = "keys", profil = "profile", metiers = "prof", trajet = "route", groupe = "group" }
   for old, new in pairs(RED) do

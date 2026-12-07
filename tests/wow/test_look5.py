@@ -47,11 +47,11 @@ def run(flavor: str, geometry: str = "ready=1", savedvars: Path | None = None, *
 def test_look5_full(flavor: str) -> None:
     out = run(flavor)
     # what the player sees: groups of the strip, the pill, the nav, the settings sub-list, the profiles, the setup
-    # (5.1 LOOK) slim strip (« Suivant » / « Vite » off it by default), 9 plain categories, « Maintenant » first
-    assert "bande : Quêtes [Guidage quêtes ON] : Rendre (2) · Prendre · Zone" in out
-    assert "|  Perso : Sacs · Équipement" in out and "|  Groupe  |  TreeAI" in out
-    assert "LOOK5 navigation : Maintenant · Quêtes · Groupe · Équipement" in out
-    assert re.search(r"LOOK5 Réglages, sous-liste : Affichage · Autres addons · Profil : Simple / Complet · Touches", out)
+    # (5.3 LOOK7) calm strip (only what has a number or is under way, + TreeAI), five doors, « Maintenant » first,
+    # Réglages grouped by theme
+    assert "bande : Quêtes [Guidage quêtes ON] : Rendre (2) · Zone (3) *  |  TreeAI" in out
+    assert "LOOK5 navigation : Maintenant · Trajet · Perso · HV · Réglages" in out
+    assert re.search(r"LOOK5 Réglages, sous-liste : Affichage · Profil : Simple / Complet · Autres addons · Touches", out)
     assert "LOOK5 PROFIL Simple : " in out and "LOOK5 PROFIL Complet : " in out
     assert "étape 1 — Bienvenue dans TreeAI  1/3 · Ton personnage" in out
     assert "étape 2 — Bienvenue dans TreeAI  2/3 · Ce que TreeAI affiche" in out
@@ -149,7 +149,7 @@ def test_window_shell_rules() -> None:
     src = (MODS / "Window.lua").read_text(encoding="utf-8")
     nav = re.search(r"\nW\.NAV = \{(.*?)\}", src).group(1)
     ids = re.findall(r'"(\w+)"', nav)
-    assert len(ids) == 9 and ids[0] == "home" and ids[-1] == "settings" and "bags" in ids
+    assert ids == ["home", "trip", "perso", "hv", "settings"]   # (5.3 LOOK7) five doors, the old categories as tabs
     assert "W.FALLBACK = { bags = \"gear\"" in src and "W.SIDE = { settings = true }" in src
     for fn in ("function Ly.actions(", "function Ly.toggle(", "function Ly.choice(", "function Ly.card(", "function Ly.note(",
                "function Ly.kv(", "function Ly.legend(",

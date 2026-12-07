@@ -54,7 +54,9 @@ def test_look_strip_and_toast(flavor: str) -> None:
     out = run("look", flavor)
     m = re.search(r"LOOK6 bande : (\d+)×(\d+) px réels en x \d+, y \d+ ; alpha ([\d.]+)", out)
     assert m and 24 <= int(m.group(2)) <= 28 and float(m.group(3)) == 0.60, out[-3000:]
-    assert "Rendre (1) · Prendre · Zone" in out and "Suivant" not in out.split("LOOK6 bande : Quêtes")[1].split("\n")[0]
+    band = out.split("LOOK6 bande : Quêtes")[1].split("\n")[0]
+    # (5.3 LOOK7) bande calme: only what has a number or is under way (no « Prendre » without a quest to take)
+    assert "Rendre (1)" in band and "Prendre" not in band and "Suivant" not in band
     assert "JETON thème = Sombre (v6)" in out and "JETON couleur accent = 0.45 0.74 1.00" in out
     assert re.search(r"LOOK6 alerte : « Quête finie : Chasse de test » \d+×\d+ px", out)
 
@@ -69,8 +71,8 @@ def test_first_login_is_quiet() -> None:
 @needs_lua
 def test_window_home_and_navigation() -> None:
     out = run("window")
-    assert "LOOK6 navigation : Maintenant · Quêtes · Groupe · Équipement" in out
-    assert "LOOK6 onglets de Quêtes : Quêtes | Trajet" in out
+    assert "LOOK6 navigation : Maintenant · Trajet · Perso · HV · Réglages" in out
+    assert "LOOK6 onglets de Quêtes : Quêtes | Étapes | Groupe" in out
     home = out.split("LOOK6 MAINTENANT (page d'accueil) :")[1].split("LOOK6 navigation")[0].strip().splitlines()
     assert 1 <= len(home) <= 5 and all(re.search(r"\[[^\]]+\]$", line) for line in home), home
 
@@ -120,8 +122,8 @@ def test_strip_has_no_per_frame_work() -> None:
 
 def test_nav_and_tokens_static() -> None:
     w = (MODS / "Window.lua").read_text(encoding="utf-8")
-    assert 'W.NAV = { "home", "quests", "group", "gear", "bags", "prof", "hv", "hunter", "settings" }' in w
-    assert 'W.TABS = { quests = { "quests", "route" }, group = { "group", "dungeon" } }' in w
+    assert 'W.NAV = { "home", "trip", "perso", "hv", "settings" }' in w
+    assert 'W.TABS = { trip = { "quests", "route", "group", "dungeon" }, perso = { "gear", "bags", "prof", "hunter" } }' in w
     t = (MODS / "Theme.lua").read_text(encoding="utf-8")
     assert "Th.V = 6" in t and "border = { 1, 1, 1, 0.10 }" in t
     core = (ADDON / "Core.lua").read_text(encoding="utf-8")
