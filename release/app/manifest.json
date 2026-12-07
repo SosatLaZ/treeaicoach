@@ -1,25 +1,25 @@
 {
- "version": "5.3.0",
+ "version": "5.4.0",
  "exe": "TreeAICoach-app.exe",
- "sha256": "a969d08721e9ed6f8955092384ee2e5c76afe038e43d8bc1e5da3846fbbebbfb",
+ "sha256": "c2eac9276436b081c87a0b2370e0e54995a10f82deeb938ead14fcf4b54d26c2",
  "chunks": [
   {
-   "name": "5.3.0/part-01.zip",
+   "name": "5.4.0/part-01.zip",
    "size": 88092340,
-   "sha256": "866fbb91aca4a4e0a4691c02d51d0e02c047bb6edfff78a2ac88381ea2a702f6",
+   "sha256": "41cf04f3c23776038a0736431f04a4ef5f062c24b01ea0f4f3e3b239b2d42c60",
    "files": 127
   },
   {
-   "name": "5.3.0/part-02.zip",
-   "size": 14484948,
-   "sha256": "1b4098f9819e65941fe20b72d936ec1c84ca764ea292f15c14be57adad342346",
+   "name": "5.4.0/part-02.zip",
+   "size": 14487135,
+   "sha256": "22cedcaad9184e2e069548b9107dadc39e977bedbf2040e5157ad68480734450",
    "files": 695
   }
  ],
- "total_size": 102577288,
+ "total_size": 102579475,
  "launcher": {
   "sha256": "6ac295d3cbd0193bcb7d558c83ae392e7680dc9428c729c44c4394ab7e9ae7aa",
   "size": 7532334
  },
- "notes": "## 5.3.0 \u00b7 6 d\u00e9cembre 2026\n\n\u00c0 v\u00e9rifier dans ton jeu (sondes RestedXP et Shortest Path ajout\u00e9es au rapport d'erreurs).\n\n- **RestedXP Guides branch\u00e9** : quand un guide RestedXP est ouvert, \u00ab Maintenant \u00bb suit son \u00e9tape (une seule\n  r\u00e9ponse) ; TreeAI ajoute le trajet Shortest Path, le danger, le groupe, les sacs, l'\u00e9quipement.\n- **Le speed run Forever sans rien ouvrir** : TreeAI lit le \u00ab RestedXP Forever Guide (H) \u00bb fourni avec RestedXP\n  (repli : guide \u00ab Survie \u00bb), prend la section de ton niveau et s'en sert comme trajet (\u00ab Trajet RestedXP (Forever)\n  40-41 Stranglethorn Vale \u2014 \u00e9tape 12/140 \u00bb). \u00c9tapes \u00e9crites en fran\u00e7ais depuis les noms de ton jeu.\n- **Envoy\u00e9 direct \u00e0 Shortest Path** : chaque nouvelle \u00e9tape part dans Suivi Forever, une fois par \u00e9tape, jamais en\n  combat ; si tu choisis toi-m\u00eame une destination, TreeAI s'efface jusqu'\u00e0 l'\u00e9tape suivante.\n- Qu\u00eate attendue par RestedXP absente de ton journal : une ligne, et TreeAI reprend son trajet.\n- Page \u00ab Autres addons \u00bb : \u00ab Suivre RestedXP \u00bb et \u00ab Envoyer les \u00e9tapes \u00e0 Shortest Path \u00bb (allum\u00e9s)."
+ "notes": "## 5.4.0 \u00b7 7 d\u00e9cembre 2026\n\nDesign revu, rien de perdu (inventaire : 729 fonctions, commandes, options et macros avant, 736 apr\u00e8s).\n\n- **\u00c9cran all\u00e9g\u00e9** : au repos, environ deux fois moins d'\u00e9l\u00e9ments (\u221243 % en ville, \u221249 % en qu\u00eate). La bande ne\n  montre que les boutons qui ont un chiffre ou servent (ic\u00f4ne + chiffre) ; les autres reviennent quand ils ont\n  quelque chose. Option \u00ab Bande calme \u00bb (d\u00e9coch\u00e9e = bande compl\u00e8te).\n- **Bloc \u00ab Maintenant \u00bb** plus sobre : petit titre gris, plus de bandeau dor\u00e9.\n- **Un seul style** : deux tailles de texte, une couleur d'accent, titres blanc chaud.\n- **Fen\u00eatre rang\u00e9e en 5 onglets** : Maintenant \u00b7 Trajet (Qu\u00eates, \u00c9tapes, Groupe, Donjons) \u00b7 Perso (\u00c9quipement,\n  Sacs, M\u00e9tiers, Chasseur) \u00b7 HV \u00b7 R\u00e9glages (\u00c9cran, Autres addons, Touches et macros, Avanc\u00e9), recherche en haut.\n- Tes positions sont gard\u00e9es ; ta derni\u00e8re page suit le nouveau rangement."
 }

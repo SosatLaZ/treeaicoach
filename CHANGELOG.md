@@ -3,6 +3,19 @@
 Les versions les plus récentes en premier. Les chiffres de détection viennent du banc de test
 (`tools/det_gym.py`), mesurés avec les mêmes bibliothèques que l'exe (numpy 1.26 / OpenCV 4.10).
 
+## 5.4.0 · 7 décembre 2026
+
+Design revu, rien de perdu (inventaire : 729 fonctions, commandes, options et macros avant, 736 après).
+
+- **Écran allégé** : au repos, environ deux fois moins d'éléments (−43 % en ville, −49 % en quête). La bande ne
+  montre que les boutons qui ont un chiffre ou servent (icône + chiffre) ; les autres reviennent quand ils ont
+  quelque chose. Option « Bande calme » (décochée = bande complète).
+- **Bloc « Maintenant »** plus sobre : petit titre gris, plus de bandeau doré.
+- **Un seul style** : deux tailles de texte, une couleur d'accent, titres blanc chaud.
+- **Fenêtre rangée en 5 onglets** : Maintenant · Trajet (Quêtes, Étapes, Groupe, Donjons) · Perso (Équipement,
+  Sacs, Métiers, Chasseur) · HV · Réglages (Écran, Autres addons, Touches et macros, Avancé), recherche en haut.
+- Tes positions sont gardées ; ta dernière page suit le nouveau rangement.
+
 ## 5.3.0 · 6 décembre 2026
 
 À vérifier dans ton jeu (sondes RestedXP et Shortest Path ajoutées au rapport d'erreurs).
