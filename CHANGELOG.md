@@ -3,6 +3,22 @@
 Les versions les plus récentes en premier. Les chiffres de détection viennent du banc de test
 (`tools/det_gym.py`), mesurés avec les mêmes bibliothèques que l'exe (numpy 1.26 / OpenCV 4.10).
 
+## 5.5.0 · 8 décembre 2026
+
+Nouveau moteur de trajet : le speed run Forever complet (Horde et Alliance, 1–60, variante donjons), amélioré.
+À vérifier dans ton jeu (sondes ajoutées au rapport d'erreurs).
+
+- **Le trajet est le suivi de quêtes** : « Trajet 40-41 Vallée de Strangleronce : étape 12/140 » dans Maintenant,
+  la boussole et Prochaine étape. Reprise automatique depuis ton journal et tes quêtes rendues ; étapes faites sautées.
+- **Mieux qu'un guide** : « Tout ce qu'il y a à faire ici » dans l'ordre le plus court (temps Shortest Path),
+  « En chemin », « Ensuite », « Passer l'étape » ; danger (élite, groupe, +N niveaux) ; ce qu'il reste à tes amis et
+  quêtes à partager ; « farme ici jusqu'à X % du niveau N (≈ k monstres) » si tu es en retard.
+- **Avec chaque étape** : macro « TAI Cible étape », bouton de l'objet à utiliser, pierre de foyer prête ou non,
+  prochain point de talent (jamais appris à ta place), rappels sur les cartes du marchand et du maître.
+- Plus léger : consommation en baisse (843 contre 877) ; l'ancien planificateur dort pendant le trajet
+  (il revient si tu coupes « Suivre le trajet »).
+- Trajets adaptés de RestedXP Guides (CC BY-NC-SA 4.0), voir Réglages › À propos.
+
 ## 5.4.0 · 7 décembre 2026
 
 Design revu, rien de perdu (inventaire : 729 fonctions, commandes, options et macros avant, 736 après).

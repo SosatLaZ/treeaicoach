@@ -1,25 +1,25 @@
 {
- "version": "5.4.0",
+ "version": "5.5.0",
  "exe": "TreeAICoach-app.exe",
- "sha256": "c2eac9276436b081c87a0b2370e0e54995a10f82deeb938ead14fcf4b54d26c2",
+ "sha256": "c4a33d9804772f36e22f538a8bcd51a132e7520928fbb1c850f5e3bd733b2176",
  "chunks": [
   {
-   "name": "5.4.0/part-01.zip",
-   "size": 88092340,
-   "sha256": "41cf04f3c23776038a0736431f04a4ef5f062c24b01ea0f4f3e3b239b2d42c60",
+   "name": "5.5.0/part-01.zip",
+   "size": 88092523,
+   "sha256": "bdd74e14fc330e945409d6d928893da71b918d761605ba845cebcce9164ccc5a",
    "files": 127
   },
   {
-   "name": "5.4.0/part-02.zip",
-   "size": 14487135,
-   "sha256": "22cedcaad9184e2e069548b9107dadc39e977bedbf2040e5157ad68480734450",
-   "files": 695
+   "name": "5.5.0/part-02.zip",
+   "size": 14805144,
+   "sha256": "10b3a7f8a4659b33ddbf9960a6e9aa3f73de5d96584f6b1b21bde153d337b3db",
+   "files": 701
   }
  ],
- "total_size": 102579475,
+ "total_size": 102897667,
  "launcher": {
   "sha256": "6ac295d3cbd0193bcb7d558c83ae392e7680dc9428c729c44c4394ab7e9ae7aa",
   "size": 7532334
  },
- "notes": "## 5.4.0 \u00b7 7 d\u00e9cembre 2026\n\nDesign revu, rien de perdu (inventaire : 729 fonctions, commandes, options et macros avant, 736 apr\u00e8s).\n\n- **\u00c9cran all\u00e9g\u00e9** : au repos, environ deux fois moins d'\u00e9l\u00e9ments (\u221243 % en ville, \u221249 % en qu\u00eate). La bande ne\n  montre que les boutons qui ont un chiffre ou servent (ic\u00f4ne + chiffre) ; les autres reviennent quand ils ont\n  quelque chose. Option \u00ab Bande calme \u00bb (d\u00e9coch\u00e9e = bande compl\u00e8te).\n- **Bloc \u00ab Maintenant \u00bb** plus sobre : petit titre gris, plus de bandeau dor\u00e9.\n- **Un seul style** : deux tailles de texte, une couleur d'accent, titres blanc chaud.\n- **Fen\u00eatre rang\u00e9e en 5 onglets** : Maintenant \u00b7 Trajet (Qu\u00eates, \u00c9tapes, Groupe, Donjons) \u00b7 Perso (\u00c9quipement,\n  Sacs, M\u00e9tiers, Chasseur) \u00b7 HV \u00b7 R\u00e9glages (\u00c9cran, Autres addons, Touches et macros, Avanc\u00e9), recherche en haut.\n- Tes positions sont gard\u00e9es ; ta derni\u00e8re page suit le nouveau rangement."
+ "notes": "## 5.5.0 \u00b7 8 d\u00e9cembre 2026\n\nNouveau moteur de trajet : le speed run Forever complet (Horde et Alliance, 1\u201360, variante donjons), am\u00e9lior\u00e9.\n\u00c0 v\u00e9rifier dans ton jeu (sondes ajout\u00e9es au rapport d'erreurs).\n\n- **Le trajet est le suivi de qu\u00eates** : \u00ab Trajet 40-41 Vall\u00e9e de Strangleronce : \u00e9tape 12/140 \u00bb dans Maintenant,\n  la boussole et Prochaine \u00e9tape. Reprise automatique depuis ton journal et tes qu\u00eates rendues ; \u00e9tapes faites saut\u00e9es.\n- **Mieux qu'un guide** : \u00ab Tout ce qu'il y a \u00e0 faire ici \u00bb dans l'ordre le plus court (temps Shortest Path),\n  \u00ab En chemin \u00bb, \u00ab Ensuite \u00bb, \u00ab Passer l'\u00e9tape \u00bb ; danger (\u00e9lite, groupe, +N niveaux) ; ce qu'il reste \u00e0 tes amis et\n  qu\u00eates \u00e0 partager ; \u00ab farme ici jusqu'\u00e0 X % du niveau N (\u2248 k monstres) \u00bb si tu es en retard.\n- **Avec chaque \u00e9tape** : macro \u00ab TAI Cible \u00e9tape \u00bb, bouton de l'objet \u00e0 utiliser, pierre de foyer pr\u00eate ou non,\n  prochain point de talent (jamais appris \u00e0 ta place), rappels sur les cartes du marchand et du ma\u00eetre.\n- Plus l\u00e9ger : consommation en baisse (843 contre 877) ; l'ancien planificateur dort pendant le trajet\n  (il revient si tu coupes \u00ab Suivre le trajet \u00bb).\n- Trajets adapt\u00e9s de RestedXP Guides (CC BY-NC-SA 4.0), voir R\u00e9glages \u203a \u00c0 propos."
 }
