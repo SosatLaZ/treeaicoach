@@ -99,3 +99,30 @@ def test_data_loads_in_wowmock() -> None:
     m = re.search(r"ROUTE7 Horde sections (\d+) / (\d+) étapes (\d+) images max (\d+) inconnus 0", out)
     assert m and m.group(1) == m.group(2) and int(m.group(3)) > 5000, out[-3000:]
     assert re.search(r"ROUTE7 Alliance sections (\d+) / \1 étapes \d+ images max \d+ inconnus 0", out), out[-3000:]
+
+
+@needs_lua
+def test_engine_resume_skip_next_section() -> None:
+    out = scenario("engine")
+    m = re.search(r"ROUTE7 reprise : étape (\d+) -> (\d+) sautées (\d+) -> (\d+)", out)
+    assert m and int(m.group(2)) > int(m.group(1)) and int(m.group(4)) > int(m.group(3)), out[-3000:]
+    assert re.search(r"ROUTE7 fin de section : (.+) -> (?!\1).+ étape \d+", out), out[-3000:]
+
+
+@needs_lua
+def test_what_the_player_sees() -> None:
+    out = scenario("see")
+    assert re.search(r"ROUTE7 prochaine étape : .+ — Trajet 40-41 .+ : étape \d+/\d+", out), out[-3000:]
+    assert re.search(r"ROUTE7 boussole : .+ route", out) and "ROUTE7 macro étape : /targetexact " in out, out[-3000:]
+    assert "RestedXP" not in "\n".join(l for l in out.splitlines() if l.startswith("ROUTE7 "))
+
+
+@needs_lua
+def test_hub_group_farm_probe() -> None:
+    assert re.search(r"ROUTE7 camp : \d+ étapes", scenario("hub"))
+    out = scenario("group")
+    assert "ROUTE7 groupe : À partager avec Amie" in out and "ROUTE7 groupe : besoin = true" in out
+    out = scenario("farm")
+    assert re.search(r"ROUTE7 farm : En retard : farme ici jusqu.+\(.\s?\d+ monstres, 300 XP mesurés par monstre\)", out), out[-2000:]
+    out = scenario("probe")
+    assert "Trajet section : « " in out and "types inconnus : aucun" in out

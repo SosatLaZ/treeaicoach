@@ -269,9 +269,11 @@ class Ctx:
         raw = raw.strip().lstrip("+").strip()
         m = re.match(r"^(.*?)::(\d+)$", raw)
         en = m.group(1).strip() if m else raw
-        fr = self.npc_fr.get(en, en)
+        fr = self.npc_fr.get(en) or en
         if re.search(r"[^\x00-\u024f\u2019]", fr):
             fr = ""          # (a few names of the source are in another script: the game gives the name by id)
+        if not fr and not m:
+            fr = en if not re.search(r"[^\x00-\u024f\u2019]", en) else "?"
         key = fr + ("#" + m.group(2) if m else "")
         if key not in self.name_ix:
             self.names.append(key)

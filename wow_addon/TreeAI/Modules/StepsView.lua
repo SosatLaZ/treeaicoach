@@ -453,12 +453,20 @@ function S.Wants(q)
   return st._wset[tonumber(q) or -1]
 end
 
+--- l'étape en tête du camp puis l'étape en cours (sans trou : ipairs s'arrête au premier nil)
+function S.LeadCur(st)
+  local out = {}
+  if st and st.lead then out[#out + 1] = st.lead end
+  if st and st.cur and st.cur ~= st.lead then out[#out + 1] = st.cur end
+  return out
+end
+
 -- ===================================================================== objet de l'étape (bouton du module Quêtes)
 --- objet à utiliser maintenant (l'étape en cours ou du camp, et tu l'as) → itemID
 function S.ItemWanted()
   if not (S.On() and opt("item")) then return nil end
   local st = S.State()
-  for _, o in ipairs({ st.lead, st.cur }) do
+  for _, o in ipairs(S.LeadCur(st)) do
     for _, e in ipairs(o and o.els or {}) do
       if e.k == "U" and e.item and W.itemCount(e.item) > 0 then return e.item end
     end
@@ -471,7 +479,7 @@ function S.Targets()
   if not S.On() then return out end
   local st = S.State()
   local seen = {}
-  for _, o in ipairs({ st.lead, st.cur }) do
+  for _, o in ipairs(S.LeadCur(st)) do
     for _, e in ipairs(o and o.els or {}) do
       if (e.k == "m" or e.k == "n") and e.nm then
         local nm = S.Npc(e.nm)
@@ -538,7 +546,7 @@ end
 function S.ServiceNote(kind)
   if not S.On() then return nil end
   local st = S.State()
-  for _, o in ipairs({ st.lead, st.cur }) do
+  for _, o in ipairs(S.LeadCur(st)) do
     for _, e in ipairs(o and o.els or {}) do
       if kind == "merchant" and e.k == "V" then return "Trajet : vends et refais tes vivres ici" end
       if kind == "trainer" and (e.k == "R" or e.k == "r") then return "Trajet : apprends tes sorts ici" end

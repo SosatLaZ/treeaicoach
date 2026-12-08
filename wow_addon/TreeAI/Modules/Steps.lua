@@ -454,12 +454,16 @@ function W.mapName(m)
 end
 --- carte : coin haut-gauche et taille en coordonnées monde (via la boussole) → conversion monde → carte (gardée)
 local rect = {}
+function W.forgetMaps() rect = {} end
 function W.toMap(m, wy, wx)
   local r = rect[m]
   if r == nil then
     local Geo = T.Compass and T.Compass.Geo
-    local c1, ax, ay = Geo and Geo.World and Geo.World(m, 0, 0)
-    local c2, bx, by = Geo and Geo.World and Geo.World(m, 1, 1)
+    local c1, ax, ay, c2, bx, by
+    if Geo and Geo.World then
+      c1, ax, ay = Geo.World(m, 0, 0)
+      c2, bx, by = Geo.World(m, 1, 1)
+    end
     if c1 and c2 and ax and bx and ax ~= bx and ay ~= by then r = { ax = ax, ay = ay, dx = ax - bx, dy = ay - by } else r = false end
     rect[m] = r
   end
@@ -598,20 +602,27 @@ function R.shown(st, ctx)
   end
   return true
 end
+local PROOF = { a = true, t = true, c = true, o = true }
 --- état d'une étape : "hide" | "done" | "todo" | "neutral" (+ preuve : l'étape a un élément vérifiable fait)
 function R.step(st, ctx, marks)
   if not R.shown(st, ctx) then return "hide" end
   if marks and st.key and marks[st.key] then return "done", true end
-  local todo, done, skip, neutral = 0, 0, 0, 0
+  local todo, done, skip, neutral, proof = 0, 0, 0, 0, false
   for _, e in ipairs(st.els) do
     if not (e.cond and not S.Applies(e.cond)) then
       local s = R.element(e, ctx)
-      if s == "todo" then todo = todo + 1 elseif s == "done" then done = done + 1 elseif s == "skip" then skip = skip + 1
+      if s == "todo" then todo = todo + 1
+      elseif s == "done" then
+        done = done + 1
+        -- preuve d'avancée : seulement une quête (prise, finie, rendue, objet de quête) ; être dans une zone, connaître un
+        -- sort, avoir le niveau ou ne pas avoir une quête n'en sont pas
+        if PROOF[e.k] then proof = true end
+      elseif s == "skip" then skip = skip + 1
       elseif s == "neutral" then neutral = neutral + 1 end
     end
   end
   if todo > 0 then return "todo" end
-  if done > 0 then return "done", true end
+  if done > 0 then return "done", proof end
   if skip > 0 then return "hide" end      -- rien de faisable (quête absente) : sautée
   return "neutral"
 end
@@ -662,6 +673,23 @@ function S.Derive(steps)
       if j and states[j] == "hide" then states[i] = "hide" end
     end
   end
+  -- la preuve la plus loin : la dernière étape faite (journal, quêtes rendues) entourée d'autres preuves (au moins 2 sur
+  -- les 20 étapes d'avant) ; une quête faite seule plus loin (un autre chemin, un ami) ne fait pas sauter le trajet.
+  -- Les étapes à faire laissées derrière elle sont comptées (« laissées derrière »), pas imposées.
+  local far
+  for i = #steps, (firstTodo or #steps) + 1, -1 do
+    if proof[i] and states[i] == "done" then
+      local n = 0
+      for j = max(1, i - 20), i - 1 do if proof[j] and states[j] == "done" then n = n + 1 end end
+      if n >= 2 then far = i break end
+    end
+  end
+  local behind = 0
+  if far then
+    for i = 1, far - 1 do if states[i] == "todo" and not steps[i].opt then behind = behind + 1 end end
+    lastDone, firstTodo = far, nil
+    for i = far + 1, #steps do if states[i] == "todo" and not steps[i].opt then firstTodo = i break end end
+  end
   local cur
   local stop = firstTodo or #steps
   for i = (lastDone or 0) + 1, stop do
@@ -671,10 +699,11 @@ function S.Derive(steps)
   end
   if not cur and firstTodo then cur = firstTodo end
   local skipped = 0
-  for i = 1, (cur or #steps) - 1 do if states[i] == "done" or states[i] == "hide" then skipped = skipped + 1 end end
+  for i = 1, (cur or #steps) - 1 do if states[i] == "done" then skipped = skipped + 1 end end
   local left = 0
   for i = cur or #steps + 1, #steps do if states[i] == "todo" or states[i] == "neutral" then left = left + 1 end end
-  return { cur = cur, states = states, vis = vis, firstTodo = firstTodo, lastDone = lastDone, skipped = skipped, left = left }
+  return { cur = cur, states = states, vis = vis, firstTodo = firstTodo, lastDone = lastDone, skipped = skipped, left = left,
+    behind = behind }
 end
 --- évalue toute une section (tests, sonde) → comme S.Derive
 function S.Eval(steps, ctx)
@@ -739,6 +768,13 @@ S.stats = { evals = 0, ms = 0, max = 0, parses = 0, skippedDone = 0 }
 local state
 --- l'état en cours : { sec, steps, ev, cur (étape), hub = {…}, label, loading } ou nil (aucune donnée / coupé)
 function S.State() return state end
+--- oublie ce qui est gardé du jeu (quêtes rendues) : connexion, tests ; all = aussi l'état et les sections lues
+function S.ResetCache(all)
+  for k in pairs(doneCache) do doneCache[k] = nil end
+  W.fresh()
+  if all then state = nil for k in pairs(S.parsed) do S.parsed[k] = nil end W.forgetMaps() end
+end
+
 local function sectionLabel(sec, steps)
   -- « 40-41 Strangleronce » : les noms français des cartes les plus présentes de la section
   local count, order = {}, {}
