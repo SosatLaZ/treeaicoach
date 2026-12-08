@@ -46,13 +46,13 @@ local S = T:RegisterModule("Steps", {
     { key = "item", type = "toggle", label = "Bouton de l'objet de l'étape (clic = utiliser)" },
     { key = "farm", type = "toggle", label = "En retard de niveau : où et combien farmer" },
     { key = "talents", type = "toggle", label = "Prochain point de talent (jamais appris tout seul)" },
-    { key = "rxp", type = "toggle", label = "RestedXP installé avec un guide actif : suivre son étape (sinon le trajet TreeAI)" },
+    -- (suivre l'étape d'un autre addon de guides : son interrupteur est sur la page « Autres addons »)
   },
 })
 if not S then return end
 T.Steps = S
 S.autoIdleSafe = true
-S.CHUNK = 20           -- lignes lues par image
+S.CHUNK = 12           -- lignes lues par image
 S.HUB_YD = 350         -- « ici » : même camp
 S.HUB_MAX = 12
 S.LOOK = 6             -- étapes à venir montrées
@@ -291,6 +291,10 @@ function S.ParseStep(line)
   return st
 end
 
+--- une petite tranche à l'image suivante, sur son propre minuteur : la file partagée des autres modules (T:Spread, un
+--- travail par image) n'attend jamais le trajet
+function S.Later(fn) if T.After then T:After(0.02, fn) else fn() end end
+
 local parsing = {}
 S.parsed = {}
 S.KEEP = 1            -- sections lues gardées en mémoire (l'en cours) ; les autres partent
@@ -352,7 +356,7 @@ function S.Parse(sec, done)
     local t1 = t0 and clock()
     if t1 then ms = ms + (t1 - t0) end
     if pos <= total then
-      if T.Spread then T:Spread(S, slice, nil, nil, nil, nil, "Steps:lecture") else slice() end
+      S.Later(slice)
       return
     end
     for i, st in ipairs(out) do st.i = i end
@@ -365,7 +369,7 @@ function S.Parse(sec, done)
     parsing[sec] = nil
     for _, fn in ipairs(list or {}) do pcall(fn, out) end
   end
-  if T.Spread then T:Spread(S, slice, nil, nil, nil, nil, "Steps:lecture") else slice() end
+  S.Later(slice)
 end
 
 -- ===================================================================== état du monde (une lecture par calcul)
@@ -815,8 +819,8 @@ function S.Update(why)
     S.Compute(w)
   end)
 end
-S.SLICE = 25       -- étapes évaluées par image pour une relecture complète
-S.WIN = 30         -- fenêtre relue autour de l'étape en cours (changement de compteur, zone, marque)
+S.SLICE = 15       -- étapes évaluées par image pour une relecture complète
+S.WIN = 20         -- fenêtre relue autour de l'étape en cours (changement de compteur, zone, marque)
 --- relecture complète d'une section, en tranches (une par image) ; done() à la fin
 local function fullEval(steps, ctx, done)
   local i = 1
@@ -826,11 +830,11 @@ local function fullEval(steps, ctx, done)
     i = i + S.SLICE
     local t1 = t0 and clock()
     if t1 then S.stats.ms = S.stats.ms + (t1 - t0) end
-    if i <= #steps then T:Spread(S, slice, nil, nil, nil, nil, "Steps:état") return end
+    if i <= #steps then S.Later(slice) return end
     steps.evalGen = (steps.evalGen or 0) + 1
     done()
   end
-  T:Spread(S, slice, nil, nil, nil, nil, "Steps:état")
+  S.Later(slice)
 end
 local function finish(sec, steps, ctx)
   local ev = S.Derive(steps)
@@ -882,7 +886,7 @@ function S.Compute(why)
   elseif why ~= "fin" then
     -- la fenêtre de l'étape cette image-ci, la suite (étape en cours, camp, ordre) à l'image suivante
     local c = state.cur.i
-    S.EvalRange(steps, ctx, c - 10, c + S.WIN)
+    S.EvalRange(steps, ctx, c - 5, c + S.WIN)
     building = true
     T:Spread(S, function()
       building = false

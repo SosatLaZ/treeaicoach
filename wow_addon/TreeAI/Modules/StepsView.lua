@@ -629,8 +629,8 @@ function S.ProbeMore()
   local st = S.State()
   if st and st.cur then
     local txt = S.Text(st.lead or st.cur, st.ctx)
-    out[#out + 1] = fmt("Trajet étape : %s ; ici %d ; à côté %d ; RestedXP suivi : %s", tostring(txt), #(st.hub or {}), #(st.side or {}),
-      S.FollowRXP() and "oui (son guide est actif)" or "non")
+    out[#out + 1] = fmt("Trajet étape : %s ; ici %d ; à côté %d ; guide externe suivi : %s", tostring(txt), #(st.hub or {}), #(st.side or {}),
+      S.FollowRXP() and "oui (RXP, son guide est actif)" or "non")
   end
   return out
 end

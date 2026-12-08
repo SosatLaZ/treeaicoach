@@ -223,6 +223,56 @@ return function(M, ctx)
     return
   end
 
+  if part == "rules" then
+    -- règles du moteur, une par une (research/route7.md)
+    local R, W = S.R, S.W
+    local c0 = S.Ctx()
+    -- 1. « rendre » une quête absente du journal : jamais bloquant (RestedXP attendait)
+    check(R.element({ k = "t", q = 987654 }, c0) == "skip", "rendre une quête absente : sautée, jamais bloquante")
+    check(R.element({ k = "c", q = 987654, o = 1 }, c0) == "skip", "finir une quête absente : sautée")
+    -- 2. conditions de niveau relues au passage de niveau (RestedXP les gardait en cache sans le niveau)
+    M.player.level = 39
+    local a39 = S.Applies("40")
+    M.player.level = 40
+    local a40 = S.Applies("40")
+    check(a39 == false and a40 == true, "condition « niveau 40 » relue au passage de niveau")
+    check(S.Applies("HUNTER") and not S.Applies("MAGE") and S.Applies("!MAGE") and S.Applies("MAGE/HUNTER"), "classe : / = ou, ! = non")
+    -- 3. danger : quête élite du journal
+    M.quests = { { id = 555001, title = "Quête élite de test", level = 44, objectives = { { text = "Chef : 0/1", done = false } } } }
+    ctx.fire("QUEST_LOG_UPDATE")
+    drain(30)
+    local ctx2 = S.Ctx()
+    ctx2.log[555001].elite = true
+    local dz = S.Danger({ els = { { k = "c", q = 555001, o = 1 } } }, ctx2)
+    out("danger :", dz)
+    check(dz and dz:find("élite", 1, true), "danger : élite dit sur l'étape")
+    ctx2.log[555001].elite = nil
+    local dz2 = S.Danger({ els = { { k = "a", q = 555001 } } }, ctx2)
+    check(dz2 and dz2:find("+4 niveaux", 1, true), "danger : écart de niveau (+4)")
+    -- 4. pierre de foyer : en recharge → le temps de l'autre chemin
+    local hn = S.HearthNote({ i = 1, els = { { k = "h" } } })
+    out("pierre :", hn)
+    check(hn and (hn:find("Pierre prête", 1, true) or hn:find("recharge", 1, true)), "pierre de foyer : prête ou en recharge")
+    -- 5. talents : le prochain point du parcours, jamais appris
+    rawset(_G, "GetNumTalents", function(tab) return tab == 1 and 2 or 0 end)
+    rawset(_G, "GetTalentInfo", function(tab, i)
+      if tab == 1 and i == 1 then return "Talent inventé A", nil, 1, 2, 5, 5 end
+      if tab == 1 and i == 2 then return "Talent inventé B", nil, 2, 4, 0, 2 end
+    end)
+    local gd = T.RouteData.talents and T.RouteData.talents.HUNTER and T.RouteData.talents.HUNTER[2]
+    local tal = S.NextTalent()
+    out("talent :", tal, gd and gd[1])
+    check(tal == nil or tal:find("^Prochain point : "), "talents : « Prochain point : … » (ou rien si le parcours ne colle pas)")
+    -- 6. guichets : le rappel du trajet sur la carte du maître / marchand
+    local st0 = S.State()
+    local hasR = false
+    for _, o in ipairs(S.LeadCur(st0)) do for _, e in ipairs(o.els) do if e.k == "R" or e.k == "r" then hasR = true end end end
+    local note = S.ServiceNote("trainer")
+    out("guichet :", note)
+    check((not hasR) or note == "Trajet : apprends tes sorts ici", "maître : le rappel du trajet sur sa carte")
+    return
+  end
+
   if part == "probe" then
     local p = table.concat(S.Probe(), "\n")
     out("sonde :\n" .. p)

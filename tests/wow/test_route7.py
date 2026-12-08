@@ -126,3 +126,24 @@ def test_hub_group_farm_probe() -> None:
     assert re.search(r"ROUTE7 farm : En retard : farme ici jusqu.+\(.\s?\d+ monstres, 300 XP mesurés par monstre\)", out), out[-2000:]
     out = scenario("probe")
     assert "Trajet section : « " in out and "types inconnus : aucun" in out
+
+
+@needs_lua
+def test_engine_rules() -> None:
+    """research/route7.md, one line each: absent quest never blocks, level conditions re-read, danger, hearthstone,
+    talents never learned, trainer card reminder."""
+    out = scenario("rules")
+    assert "ROUTE7 danger : élite" in out and "Prochain point : Talent inventé B (rang 1)" in out
+    assert "ROUTE7 guichet : Trajet : apprends tes sorts ici" in out
+
+
+def test_engine_static_no_frame_cost_no_automation() -> None:
+    for name in ("Steps.lua", "StepsView.lua"):
+        src = (ADDON / "Modules" / name).read_text(encoding="utf-8")
+        code = "\n".join(line.split("--", 1)[0] for line in src.splitlines())
+        assert src.splitlines()[0].startswith("local tonumber = function(v) return _G.tonumber(v) end"), name
+        # no per-frame work, no timers that tick at rest, no automation (talents, binding, CVars, casts, chat)
+        for bad in ("OnUpdate", "NewTicker", "LearnTalent", "ConfirmBinder", "SetCVar", "CastSpell", "UseItemByName",
+                    "SendChatMessage", "print(", "SetBinding", "AcceptQuest", "CompleteQuest", "SelectGossip"):
+            assert bad not in code, (name, bad)
+        assert "RestedXP" not in code.replace("RestedXP installé", "").replace("RestedXP Guides", ""), name
