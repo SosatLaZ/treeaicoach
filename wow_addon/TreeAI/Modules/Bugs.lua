@@ -253,6 +253,12 @@ function M.ProbeAPI()
     local okP, lines = pcall(Ad.Probe)
     for _, l in ipairs(okP and type(lines) == "table" and lines or {}) do out[#out + 1] = tostring(l) end
   end
+  -- (5.5 ROUTE7) le trajet : section, étape n/N, étapes sautées car faites, temps de lecture, types inconnus
+  local St = T.Steps
+  if type(St) == "table" and type(St.Probe) == "function" then
+    local okS, lines = pcall(St.Probe)
+    for _, l in ipairs(okS and type(lines) == "table" and lines or {}) do out[#out + 1] = tostring(l) end
+  end
   return out
 end
 --- garde la sonde dans TreeAIDB.diag.api (une fois par version et par client ; /tai erreurs la refait)

@@ -17,7 +17,7 @@ ADDON = ROOT / "wow_addon" / "TreeAI"
 @pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
 @pytest.mark.parametrize("cls", ["HUNTER", "WARRIOR"])
 def test_uiredo_scenario(flavor, cls):
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--flavor", flavor, "--class", cls,
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--flavor", flavor, "--class", cls,
                         "--scenario", str(ROOT / "tests/wow/uiredo_scenario.lua"), str(ADDON)],
                        capture_output=True, text=True, timeout=120, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -27,7 +27,7 @@ def test_uiredo_scenario(flavor, cls):
 @pytest.mark.skipif(not shutil.which("lua5.1"), reason="lua5.1 absent")
 def test_uiredo_safe_profile():
     """Mode sûr (what every player gets): the window and the card are on."""
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--flavor", "forever", "--profile", "sur",
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--flavor", "forever", "--profile", "sur",
                         "--scenario", str(ROOT / "tests/wow/uiredo_scenario.lua"), str(ADDON)],
                        capture_output=True, text=True, timeout=120, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr

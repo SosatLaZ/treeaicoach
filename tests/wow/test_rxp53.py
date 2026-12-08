@@ -42,8 +42,8 @@ def test_rxp_scenario(flavor: str) -> None:
     assert "RXP53 guide : « Maintenant » = Prendre « Quête inventée A »" in out
     assert "RXP53 guide : boussole TreeAI = cachée (dup, rxp)" in out
     assert "RXP53 spf : envois = 1 (TreeAI, carte 1440, 0.52, 0.48)" in out
-    assert re.search(r"RXP53 route : Prochaine étape = Prendre « .+ » à Personne Inventée — Trajet RestedXP \(Forever\) "
-                     r"40-41 Vallée Inventée — étape 1/\d+", out)
+    # (5.5 ROUTE7) no guide active: RestedXP's registered routes are read (probe, tests) but never shown — TreeAI's own route
+    assert "RXP53 route : lecteur = 40-41 Vallée Inventée (forever)" in out
     assert "RestedXP > Shortest Path : 2 envois (2 ok, 0 refusés, 1 laissés au joueur)" in out
 
 

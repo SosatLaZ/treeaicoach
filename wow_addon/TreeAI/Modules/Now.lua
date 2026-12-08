@@ -97,11 +97,19 @@ SOURCES[#SOURCES + 1] = function(out)
   -- (5.3 RXP53) « Suivre RestedXP » : SON étape, une seule réponse (TreeAI n'ajoute que trajet, danger, groupe…) ;
   -- un désaccord est dit une fois, puis TreeAI reprend son propre trajet (ci-dessous)
   local R = T.RXP
-  if R and R.present then
+  local St = T.Steps
+  local followRXP = not (St and St.FollowRXP) or try(St.FollowRXP)
+  if R and R.present and not (St and St.db and St.db.rxp == false) then
     local note = R.NoteLine and try(R.NoteLine)
     if type(note) == "table" then out[#out + 1] = note end
-    local l = R.NowLine and try(R.NowLine)
+    local l = followRXP and R.NowLine and try(R.NowLine)
     if type(l) == "table" then out[#out + 1] = l return end
+  end
+  -- (5.5 ROUTE7) le suivi de quêtes de TreeAI = le trajet : SON étape, une seule réponse (l'ancien choix de quêtes dort)
+  if St and St.NowLine then
+    local l = try(St.NowLine)
+    if type(l) == "table" then out[#out + 1] = l return end
+    if St.On and try(St.On) then return end
   end
   local nx = S.NextAction and try(S.NextAction) or nil
   if type(nx) == "table" and nx.id and nx.id ~= "suivant" then
@@ -134,9 +142,13 @@ SOURCES[#SOURCES + 1] = function(out)
   local free = tonumber(s.free)
   local S = T.Shortcuts
   if s.merchant and (s.sellN or 0) > 0 and B.SellClick then
+    -- (5.5 ROUTE7) la carte du marchand porte le rappel du trajet (« vends et refais tes vivres ici »)
+    local St = T.Steps
+    local note = St and St.ServiceNote and try(St.ServiceNote, "merchant")
     out[#out + 1] = { id = "bags:sell", text = fmt("Marchand : %s à vendre · %s", plural(s.sellN, "objet", "objets"), money(s.sellValue)), prio = 2,
       icon = ICON .. "INV_Misc_Coin_01", btn = "Vendre", fn = act(B.SellClick),
-      tip = { "Un clic : vend ce que personne ne réclame (quêtes, métiers, équipement gardés).", "Annulable : onglet de rachat du marchand." } }
+      tip = { "Un clic : vend ce que personne ne réclame (quêtes, métiers, équipement gardés).", "Annulable : onglet de rachat du marchand.",
+        type(note) == "string" and note or nil } }
   elseif free and free <= 3 then
     out[#out + 1] = { id = "bags:full", text = fmt("Sacs : %s%s", plural(free, "place libre", "places libres"),
         (s.sellN or 0) > 0 and fmt(" · %s à vendre (%s)", plural(s.sellN, "objet", "objets"), money(s.sellValue)) or ""), prio = free <= 1 and 3 or 2,

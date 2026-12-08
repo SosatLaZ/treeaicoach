@@ -126,7 +126,7 @@ def test_grind_when_quests_run_out():
 @pytest.mark.skipif(not LUA, reason="lua5.1 not installed")
 @pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
 def test_speed_addon_scenario(flavor):
-    r = subprocess.run([LUA, str(HERE / "harness.lua"), "-q", "--flavor", flavor, "--allow", "C_DeathInfo",
+    r = subprocess.run([LUA, str(HERE / "harness.lua"), "-q", "--no-route", "--flavor", flavor, "--allow", "C_DeathInfo",
                         "--scenario", str(HERE / "speed_scenario.lua"), str(ROOT / "wow_addon" / "TreeAI")],
                        capture_output=True, text=True, timeout=120, cwd=ROOT)
     assert r.returncode == 0 and "RESULT ok" in r.stdout, r.stdout[-3000:] + r.stderr[-2000:]

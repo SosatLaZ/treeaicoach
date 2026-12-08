@@ -207,6 +207,14 @@ SHARED = [
             "c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, "
             "jamais en boucle.",
       why="Un rare sans vignette ni barre de nom reste ciblable s'il est à portée de vue : un appui le trouve."),
+    # (5.5 ROUTE7) l'étape du trajet : son PNJ / ses monstres et son objet, réécrits hors combat à chaque étape
+    M("TAI Cible étape", "Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", "-", """
+/click TreeAIMacro_step
+""", kind="click", icon="Ability_Hunter_SniperShot", default=False, pro=True,
+      where="Barre de côté : en suivant le trajet.",
+      trick="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à "
+            "chaque nouvelle étape : la macro ne change jamais.",
+      why="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom."),
     M("TAI Pro Quete", "Cible le monstre de l'objectif et utilise l'objet de quête", "Ctrl+Q", """
 /click TreeAIMacro_quest
 """, kind="click", icon="INV_Misc_Book_09", default=False, pro=True,

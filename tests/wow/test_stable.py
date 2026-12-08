@@ -16,7 +16,7 @@ ADDON = ROOT / "wow_addon" / "TreeAI"
 @pytest.mark.skipif(not shutil.which("lua5.1"), reason="lua5.1 absent")
 @pytest.mark.parametrize("flavor,profile", [("forever", "sur"), ("forever", "tout"), ("modern", "tout"), ("legacy", "sur")])
 def test_stable_scenario(flavor, profile):
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--flavor", flavor,
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--no-storm", "--flavor", flavor,
                         "--class", "HUNTER", "--level", "30", "--profile", profile,
                         "--scenario", str(ROOT / "tests/wow/stable_scenario.lua"), str(ADDON)],
                        capture_output=True, text=True, timeout=300, cwd=ROOT)

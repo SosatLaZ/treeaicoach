@@ -16,7 +16,7 @@ ADDON = ROOT / "wow_addon" / "TreeAI"
 @pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
 @pytest.mark.parametrize("cls", ["HUNTER", "WARRIOR"])
 def test_menu_scenario(flavor, cls):
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--flavor", flavor, "--class", cls,
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--flavor", flavor, "--class", cls,
                         "--scenario", str(ROOT / "tests/wow/menu_scenario.lua"), str(ADDON)],
                        capture_output=True, text=True, timeout=120, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr

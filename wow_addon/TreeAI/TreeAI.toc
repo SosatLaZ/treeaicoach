@@ -25,6 +25,9 @@ Data\TalentSpells.lua
 Data\Recipes.lua
 Data\Travel.lua
 Data\Pets.lua
+Data\RouteH.lua
+Data\RouteA.lua
+Data\RouteTalents.lua
 
 Modules\Hunter.lua
 Modules\Classes.lua
@@ -94,6 +97,8 @@ Modules\QoL.lua
 Modules\Meter.lua
 Modules\Addons.lua
 Modules\RXP.lua
+Modules\Steps.lua
+Modules\StepsView.lua
 Modules\Now.lua
 Modules\Brain.lua
 Modules\BrainPage.lua

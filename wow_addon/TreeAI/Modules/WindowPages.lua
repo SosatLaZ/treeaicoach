@@ -166,12 +166,106 @@ end
 -- ===================================================================== Trajet (tous les arrêts, zone, choix)
 -- (4.1 LAYOUT) l'ancienne page « Trajet » est une section de la page Quêtes (W.Open("route") y mène)
 function W.RouteSub()
+  local St = W.Trajet and W.Trajet()
+  local st = St and St.State()
+  if st and st.cur then return St.HeadLabel(st) end
   local Zp = T.ZonePlan
   local A = Zp and Zp.IsEnabled and Zp:IsEnabled() and try(Zp.Allowed, Zp)
   return A and A.label and ("Zone de travail : " .. A.label) or "Le chemin le plus rapide entre tes étapes"
 end
+-- ===================================================================== (5.5 ROUTE7) le trajet guidé (Modules/Steps.lua)
+--- le trajet guide-t-il ce que la fenêtre montre ? → le module, sinon nil (l'ancien trajet de TreeAI, s'il est allumé)
+function W.Trajet()
+  local St = T.Steps
+  if type(St) == "table" and St.On and select(2, pcall(St.On)) then return St end
+  return nil
+end
+local function stepRow(St, o, i, st, hot)
+  local txt, icon = St.Text(o, st.ctx)
+  if not txt then return nil end
+  local where = St.Where(o)
+  local tip = {}
+  local dz = St.Danger(o, st.ctx)
+  if dz then tip[#tip + 1] = "Prudence : " .. dz end
+  for _, n in ipairs(St.GroupNotes(o, st.ctx)) do tip[#tip + 1] = "Groupe : " .. n.text end
+  local sp = St.Spot(o)
+  return { id = "route7:" .. tostring(o.key), text = (i and (i .. ". ") or "") .. txt .. (dz and (" · " .. dz) or ""), right = where,
+    kind = hot and "quest" or "info", icon = icon, prio = hot and 2 or 1, tooltip = #tip > 0 and tip or nil,
+    clickHint = sp and "Clic : y aller" or nil,
+    onClick = sp and function()
+      local Ad = T.Addons
+      if Ad and Ad.GoTo then Ad.GoTo({ mapID = sp.mapID, x = sp.x, y = sp.y, title = txt, label = txt, key = "route:" .. tostring(o.key), source = "route" }) end
+    end or nil }
+end
+--- la page Trajet quand le trajet guide : où tu en es, maintenant, tout ce qu'il y a à faire ici, en chemin, ensuite
+function W.RenderTrajet(Ly, compact)
+  local St = W.Trajet()
+  if not St then return false end
+  local st = St.State()
+  if not st or st.loading or not st.cur then
+    Ly.empty("Lecture du trajet de ton niveau…")
+    return true
+  end
+  local ctx = st.ctx
+  local skipped = st.ev and st.ev.skipped or 0
+  local left = st.ev and st.ev.left or 0
+  local nx = St.NextItem()
+  Ly.hero(W.TAB_ICON.route, St.HeadLabel(st), fmt("%d déjà faites, sautées · %d à faire", skipped, left), nx and nx.sub or nil,
+    nx and nx.onClick or nil, nil, nx and nx.onClick and "Clic : y aller" or nil)
+  if nx and W.Match(nx.title, nx.sub) then
+    Ly.header("Maintenant", nil, nil, W.TAB_ICON.now)
+    Ly.step(nx, true)
+  end
+  -- ce que TreeAI ajoute : retard de niveau, pierre de foyer, groupe, talent
+  local o = st.lead or st.cur
+  local farm = St.FarmLine(st)
+  if farm then Ly.row({ id = "route7:farm", text = farm, kind = "warn", icon = ICON .. "Spell_Holy_SurgeOfLight", prio = 2 }) end
+  local hn = St.HearthNote(o)
+  if hn then Ly.row({ id = "route7:hs", text = hn, kind = "info", icon = ICON .. "INV_Misc_Rune_01" }) end
+  for _, n in ipairs(St.Shares(st)) do
+    Ly.row({ id = "route7:share:" .. n.q .. n.who, text = n.text, kind = "quest", icon = ICON .. "Spell_Holy_PrayerOfHealing",
+      tooltip = { "Ton ami n'a pas cette quête du trajet : partage-la depuis ton journal (L)." } })
+  end
+  local tal = St.NextTalent()
+  if tal then Ly.row({ id = "route7:talent", text = tal, kind = "info", icon = ICON .. "Ability_Marksmanship",
+    tooltip = { "Ordre des talents du trajet. TreeAI ne l'apprend jamais à ta place : panneau des talents (N)." } }) end
+  if compact then return true end
+  local hub = st.hub or {}
+  if #hub > 1 and Ly.header("Tout ce qu'il y a à faire ici", "route7:hub", #hub, ICON .. "INV_Misc_Map_01") then
+    for i, h in ipairs(hub) do local r = stepRow(St, h, i, st, i == 1) if r and W.Match(r.text, r.right) then Ly.row(r) end end
+  end
+  local side = st.side or {}
+  if #side > 0 and Ly.header("En chemin", "route7:side", #side, ICON .. "Ability_DualWield") then
+    for _, h in ipairs(side) do local r = stepRow(St, h, nil, st) if r and W.Match(r.text, r.right) then Ly.row(r) end end
+  end
+  -- ensuite : les étapes après le camp
+  local inHub = {}
+  for _, h in ipairs(hub) do inHub[h] = true end
+  local nextRows = {}
+  for i = st.cur.i + 1, #st.steps do
+    local s2 = st.ev.states[i]
+    local h = st.steps[i]
+    if (s2 == "todo" or s2 == "neutral") and not inHub[h] and not h.opt then
+      local r = stepRow(St, h, h.vi, st)
+      if r then nextRows[#nextRows + 1] = r end
+      if #nextRows >= St.LOOK then break end
+    end
+  end
+  if #nextRows > 0 and Ly.header("Ensuite", "route7:next", #nextRows, ICON .. "INV_Misc_Book_09", true) then
+    for _, r in ipairs(nextRows) do if W.Match(r.text, r.right) then Ly.row(r) end end
+  end
+  Ly.buttons({ { "Passer l'étape", function() St.Skip() W.Render() end, "Clic : l'étape en cours est comptée comme faite" },
+    { St.db and St.db.dungeons and "Trajet sans donjons" or "Trajet avec donjons", function()
+      if St.db then St.db.dungeons = not St.db.dungeons end
+      St:OnOptionChanged("dungeons")
+      W.Render()
+    end, "Clic : changer de variante (les donjons du trajet ou non)" } }, 2)
+  return true
+end
+
 --- compact (page Quêtes) : la carte du trajet et ses réglages ; les arrêts sont sur la page Trajet (4.3 V43)
 function W.RenderRoute(Ly, compact)
+    if W.RenderTrajet(Ly, compact) then return end
     local R, P = routeOn(), T.Planner
     if not (R and P and P.steps and P.cursor) then
       local Zp = T.ZonePlan
@@ -287,6 +381,8 @@ function W.RenderRoute(Ly, compact)
     W.ZonesToDo(Ly)
 end
 function W.RouteAction()
+    local St = W.Trajet and W.Trajet()
+    if St then return "Passer l'étape", function() St.Skip() end, "Clic : l'étape en cours est comptée comme faite" end
     local R = routeOn()
     local P = T.Planner
     if not (R and P and P.steps and #P.steps > 0) then return nil end   -- (4.0 QA) pas de trajet : rien à mettre en pause
@@ -389,8 +485,15 @@ end
 function W.NextItem()
   -- (5.3 RXP53) « Suivre RestedXP » : la même étape que RestedXP (son guide, sinon son trajet de leveling)
   local Rx = T.RXP
-  if Rx and Rx.present and Rx.NextItem then
+  local St = T.Steps
+  local followRXP = not (St and St.FollowRXP) or select(2, pcall(St.FollowRXP))
+  if Rx and Rx.present and Rx.NextItem and followRXP then
     local ok, it = pcall(Rx.NextItem)
+    if ok and type(it) == "table" then return it end
+  end
+  -- (5.5 ROUTE7) le trajet guidé : son étape
+  if St and St.NextItem then
+    local ok, it = pcall(St.NextItem)
     if ok and type(it) == "table" then return it end
   end
   local nx = type(T.Next) == "function" and select(2, pcall(T.Next)) or nil
@@ -599,9 +702,15 @@ function W.RenderZonePicker(Ly)
 end
 W.AddPage({ id = "quests", label = "Quêtes", icon = W.TAB_ICON.quests, title = "Quêtes",
   desc = "Rendre, prendre, tout faire ici, avec le groupe : la prochaine étape, le trajet, le journal",
-  top = function() return W.QuestTop() end,
+  top = function()
+    if W.Trajet() then
+      return { { "Toutes les étapes", function() W.Select("route") end, "Clic : l'onglet Étapes (tout ce qu'il y a à faire ici, ensuite)" } }
+    end
+    return W.QuestTop()
+  end,
   -- (ZONEPICK) « Mode : Tout faire ici · Zone : Mille pointes · trajet prévu 54 min » : chaque nombre dit ce qu'il est
   sub = function()
+    if W.Trajet() then return W.RouteSub() end
     local B = QB()
     local lab = B and B.Label and select(2, pcall(B.Label))
     local parts = { type(lab) == "string" and ("Mode : " .. lab) or W.RouteSub() }
@@ -633,6 +742,23 @@ W.AddPage({ id = "quests", label = "Quêtes", icon = W.TAB_ICON.quests, title = 
         desc = guideOn and "Trajet, boussole et repères de quêtes allumés. Décoche : TreeAI te laisse jouer à ta façon."
           or "Coupé : plus de trajet, de boussole ni de repères de quêtes. Coche pour les retrouver.",
         set = function(v) Sc.SetGuide(v) end })
+    end
+    -- (5.5 ROUTE7) le trajet guide : où tu en es et l'étape (page Trajet pour tout le camp), puis les actions et le journal ;
+    -- plus de modes, de zone de travail ni de quêtes choisies par l'ancien planificateur
+    if guideOn and W.Trajet() then
+      -- (Suivi Forever / Adventure Guide tiennent la liste et la flèche : ici, seulement l'étape en cours)
+      local Ad0 = T.Addons
+      W.RouteDeferred = (type(Ad0) == "table" and type(Ad0.Link) == "function" and (Ad0.Link("spf", "arrow") or Ad0.Link("agf", "guide"))) and true or false
+      if not (ps.dead or ps.ghost or W.InDungeon()) then W.RenderTrajet(Ly, true) end
+      local acts0 = W.NowActions and W.NowActions(3) or {}
+      local keep0 = {}
+      for _, e in ipairs(acts0) do if W.Match(e.text, e.right) then keep0[#keep0 + 1] = e end end
+      if #keep0 > 0 then
+        Ly.header("À faire maintenant", nil, #keep0, W.TAB_ICON.now)
+        for _, e in ipairs(keep0) do Ly.row(e) end
+      end
+      W.RenderQuestLog(Ly, true)
+      return
     end
     -- 1. prochaine étape (mort / donjon : la course au corps / le donjon d'abord, dans les actions)
     if guideOn and not (ps.dead or ps.ghost or W.InDungeon()) then
@@ -715,6 +841,7 @@ W.AddPage({ id = "route", label = "Trajet", short = "Étapes", icon = W.TAB_ICON
   sub = function() return W.RouteSub() end,
   top = function()
     local out = {}
+    if W.Trajet and W.Trajet() then return out end
     local Zp = T.ZonePlan
     if Zp and Zp.Recalc and Zp.IsEnabled and Zp:IsEnabled() then
       out[#out + 1] = { "Recalculer", function() Zp:Recalc() end, "Clic : TreeAI refait l'ordre des arrêts" }

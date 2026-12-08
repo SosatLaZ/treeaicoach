@@ -14,7 +14,7 @@ ADDON = ROOT / "wow_addon" / "TreeAI"
 @pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
 @pytest.mark.parametrize("cls", ["HUNTER", "WARRIOR"])
 def test_safe_scenario(flavor, cls):
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--profile", "sur",
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--no-storm", "--profile", "sur",
                         "--flavor", flavor, "--class", cls, "--scenario", str(ROOT / "tests/wow/safe_scenario.lua"),
                         str(ADDON)], capture_output=True, text=True, timeout=120, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -24,7 +24,7 @@ def test_safe_scenario(flavor, cls):
 @pytest.mark.skipif(not shutil.which("lua5.1"), reason="lua5.1 absent")
 def test_safe_storm():
     """What a new player gets, under the full event storm: no error, no blocked action."""
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--profile", "sur",
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--profile", "sur",
                         "--flavor", "forever", "--class", "HUNTER", str(ADDON)],
                        capture_output=True, text=True, timeout=300, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr

@@ -17,7 +17,7 @@ needs_lua = pytest.mark.skipif(not LUA, reason="lua5.1 not installed")
 @needs_lua
 @pytest.mark.parametrize("flavor", ["modern", "forever"])
 def test_scenario(flavor):
-    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--flavor", flavor, "--class", "HUNTER",
+    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--no-route", "--flavor", flavor, "--class", "HUNTER",
                         "--allow", "ShortestPathForever", "--allow", "QuestieLoader",
                         "--scenario", "tests/wow/cohere_scenario.lua", str(ADDON)],
                        cwd=ROOT, capture_output=True, text=True, timeout=180)

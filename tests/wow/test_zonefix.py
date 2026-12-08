@@ -28,7 +28,7 @@ ALLOW = ["LibQuestieDB", "QuestDB", "NpcDB", "ObjectDB", "ItemDB", "TreeAIPlan",
 
 
 def _harness(flavor: str, scenario: Path, *extra: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    cmd = [LUA, str(HERE / "harness.lua"), "-q", "--flavor", flavor, "--class", "HUNTER"]
+    cmd = [LUA, str(HERE / "harness.lua"), "-q", "--no-route", "--flavor", flavor, "--class", "HUNTER"]
     for a in ALLOW:
         cmd += ["--allow", a]
     cmd += [*extra, "--scenario", str(scenario), str(ADDON)]

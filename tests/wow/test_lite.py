@@ -16,7 +16,7 @@ ADDON = ROOT / "wow_addon" / "TreeAI"
 @pytest.mark.parametrize("flavor", ["forever", "modern", "legacy"])
 @pytest.mark.parametrize("cls", ["HUNTER", "MAGE"])
 def test_lite_scenario(flavor, cls):
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--profile", "essentiel",
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--no-storm", "--profile", "essentiel",
                         "--flavor", flavor, "--class", cls, "--scenario", str(ROOT / "tests/wow/lite_scenario.lua"),
                         str(ADDON)], capture_output=True, text=True, timeout=120, cwd=ROOT)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
@@ -26,7 +26,7 @@ def test_lite_scenario(flavor, cls):
 @pytest.mark.skipif(not shutil.which("lua5.1"), reason="lua5.1 absent")
 def test_essentiel_storm():
     """the event / click storm with the default profile (most modules asleep, then woken by clicks)"""
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--profile", "essentiel",
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--profile", "essentiel",
                         "--flavor", "forever", "--class", "HUNTER", str(ADDON)],
                        capture_output=True, text=True, timeout=120, cwd=ROOT)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]

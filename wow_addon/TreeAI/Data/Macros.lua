@@ -757,6 +757,12 @@ D.classes.WARRIOR = {
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -921,6 +927,12 @@ D.classes.PALADIN = {
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -1178,6 +1190,12 @@ D.classes.HUNTER = {
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -1323,6 +1341,12 @@ D.classes.ROGUE = {
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -1493,6 +1517,12 @@ D.classes.PRIEST = {
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -1676,6 +1706,12 @@ D.classes.SHAMAN = {
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -1846,6 +1882,12 @@ D.classes.MAGE = {
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
   }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
+  }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI fait « /targetexact monstre » puis « /use objet » : les deux en un appui, suivis hors combat.",
@@ -2012,6 +2054,12 @@ D.classes.WARLOCK = {
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",
@@ -2198,6 +2246,12 @@ D.classes.DRUID = {
    sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » des rares connus de ta zone (le plus proche en dernier : c'est lui qui reste ciblé), réécrit hors combat à chaque changement de zone. Un appui = un essai, jamais en boucle.",
    o="Barre de côté : en traversant une zone à rares.", v={
     {b="/click TreeAIMacro_zoneRares", r={}, it={}},
+  }},
+  {n="TAI Cible étape", d="Cible le PNJ ou le monstre de l'étape du trajet (et utilise son objet)", k="-", i="Ability_Hunter_SniperShot", def=false, c="click", s={}, x="", l=1,
+   w="Le PNJ à qui parler ou le monstre à tuer de ton étape, en un appui, même sans barre de nom.",
+   sp=false, pr=true, f="", pro=true, t="Un bouton TreeAI contient les « /targetexact » de l'étape en cours (et son objet), réécrit hors combat à chaque nouvelle étape : la macro ne change jamais.",
+   o="Barre de côté : en suivant le trajet.", v={
+    {b="/click TreeAIMacro_step", r={}, it={}},
   }},
   {n="TAI Pro Quete", d="Cible le monstre de l'objectif et utilise l'objet de quête", k="Ctrl+Q", i="INV_Misc_Book_09", def=false, c="click", s={}, x="", l=1,
    w="La cible de ton objectif en cours et l'objet de quête à utiliser, en un seul appui (ce qui manque est sauté).",

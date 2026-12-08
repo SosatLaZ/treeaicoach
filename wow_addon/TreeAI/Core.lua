@@ -2906,6 +2906,7 @@ TreeAI.MODULE_INFO = TreeAI.MODULE_INFO or {
   QuestPins = { lite = true, desc = "Icônes de quêtes : « ! » à prendre, « ? » à rendre, zones d'objectifs (carte + minimap)" },
   Addons = { lite = true, desc = "Autres addons : ce que TreeAI prend à Suivi Forever, Questie, Auctionator, Leatrix Plus… et ce qu'il leur laisse" },
   Now = { lite = true, desc = "« Maintenant » : quoi faire tout de suite, 5 lignes au plus, un clic chacune (fenêtre et petit bloc)" },   -- (5.1 LOOK) sûr : Now.lua s'y inscrit
+  Steps = { lite = true, desc = "Trajet : le chemin de leveling étape par étape (prendre, finir, rendre, voler…)" },   -- (5.5 ROUTE7) Steps.lua
   QoL = { lite = true, desc = "Confort : vendre les gris et réparer, butin instantané, butin automatique, recul de caméra" },
   Meter = { lite = true, desc = "Dégâts : la fenêtre des dégâts du groupe (compteur du jeu, après chaque combat)" },
   Brain = { lite = true, desc = "Pilote auto : quêtes inutiles en pause, zone et mode du trajet, courses, pourquoi" },   -- (BRAIN) sûr : Brain.lua s'y inscrit
@@ -2943,6 +2944,9 @@ local function gateOpen(gate)
     return GS.ah or GS.shop or GS.mail
   elseif gate == "pvp" then
     return GS.pvp()
+  elseif gate == "noroute" then   -- (5.5 ROUTE7) l'ancien planificateur dort tant que le trajet guide
+    local S = TreeAI.Steps
+    return not (S and S.Sleeps and S.Sleeps())
   end
   return true
 end
@@ -2956,7 +2960,7 @@ function TreeAI:_EvalGates(event, ...)
   for _, n in ipairs(self.moduleOrder) do
     local mod = self.modules[n]
     local info = self.MODULE_INFO[n]
-    local gate = (lite and info and info.gate) or (demand and demand[n])
+    local gate = (lite and info and info.gate) or (demand and demand[n]) or (self.ROUTE_GATE and self.ROUTE_GATE[n])
     local off = (gate and not gateOpen(gate)) and true or nil
     if off ~= mod._gateOff then
       changed = true

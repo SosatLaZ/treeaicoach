@@ -35,10 +35,15 @@ def code(path: Path) -> str:
     return "\n".join(line.split("--", 1)[0] for line in path.read_text(encoding="utf-8").splitlines())
 
 
+# (5.5 ROUTE7) parts that count the strip's quest-mode buttons (Rendre / Prendre / Suivant / Zone of TreeAI's own
+# planner) run with « Suivre le trajet » off — with the route on, those buttons are not on the strip
+NOROUTE: dict = {"look": ["--no-route"]}
+
+
 def run(part: str, flavor: str = "forever") -> str:
     env = dict(os.environ, LOOK6_PART=part)
     env.pop("TREEAI_WOW_FORCE_FLAVOR", None)
-    r = subprocess.run([LUA, str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--allow", "ShortestPathForever",
+    r = subprocess.run([LUA, str(ROOT / "tests/wow/harness.lua"), "-q", *NOROUTE.get(part, []), "--no-storm", "--allow", "ShortestPathForever",
                         "--allow", "ShortestPathForeverDB", "--allow", "LeaPlusDB", "--geometry", "ready=1,w=2000,h=1125",
                         "--profile", "sur", "--flavor", flavor, "--class", "HUNTER", "--level", "30",
                         "--scenario", str(ROOT / "tests/wow/look6_scenario.lua"), str(ADDON)],

@@ -20,7 +20,7 @@ LUA = shutil.which("lua5.1")
 
 
 def run(flavor: str = "modern", env: dict | None = None) -> subprocess.CompletedProcess:
-    cmd = [LUA, str(HERE / "harness.lua"), "-q", "--flavor", flavor]
+    cmd = [LUA, str(HERE / "harness.lua"), "-q", "--no-route", "--flavor", flavor]
     for a in ALLOW:
         cmd += ["--allow", a]
     cmd += ["--scenario", str(HERE / "planner_scenario.lua"), str(ADDON)]

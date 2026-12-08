@@ -57,7 +57,7 @@ def test_syntax():
 @needs_lua
 @pytest.mark.parametrize("flavor", ["modern", "legacy", "forever"])
 def test_scenario(flavor):
-    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--flavor", flavor, "--class", "HUNTER", "--scenario",
+    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--no-route", "--flavor", flavor, "--class", "HUNTER", "--scenario",
                         "tests/wow/pathdraw_scenario.lua", str(ADDON)], cwd=ROOT, capture_output=True, text=True,
                        timeout=300)
     out = r.stdout + r.stderr

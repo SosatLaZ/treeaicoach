@@ -29,7 +29,7 @@ def code(path: Path) -> str:
 
 
 def run(flavor: str, geometry: str = "ready=1", savedvars: Path | None = None, **env: str) -> str:
-    cmd = [LUA, str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--geometry", geometry, "--profile", "sur",
+    cmd = [LUA, str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--no-storm", "--geometry", geometry, "--profile", "sur",
            "--flavor", flavor, "--class", "HUNTER", "--level", "30"]
     if savedvars:
         cmd += ["--savedvars", str(savedvars)]

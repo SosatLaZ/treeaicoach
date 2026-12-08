@@ -293,3 +293,9 @@ propriétés associées sont des marques commerciales ou des marques déposées 
 
 Le code de TreeAI Coach est distribué sous [licence MIT](LICENSE). Les textures et icônes du jeu embarquées
 dans `treeaicoach/assets` restent la propriété de Riot Games.
+
+**Crédits (addon WoW)** : les données du trajet de leveling (`wow_addon/TreeAI/Data/RouteH.lua`, `RouteA.lua`,
+`RouteTalents.lua`) sont adaptées de RestedXP Guides (RestedXP), CC BY-NC-SA 4.0
+(https://creativecommons.org/licenses/by-nc-sa/4.0/), modifiées : converties en données, étapes réécrites. Ces
+fichiers restent sous cette licence (pas d'usage commercial, même licence) ; TreeAI n'est pas affilié à RestedXP.
+Détails : [`wow_addon/TreeAI/Data/RXP_LICENCE.txt`](wow_addon/TreeAI/Data/RXP_LICENCE.txt).

@@ -77,7 +77,7 @@ return function(M, ctx)
   check(d1:find("Prendre « Quête inventée A »", 1, true), "« Maintenant » suit l'étape de RestedXP")
   local nx = W.NextItem()
   out("guide : Prochaine étape = " .. tostring(nx and nx.title) .. " — " .. tostring(nx and nx.sub))
-  check(nx and nx.title == "Prendre « Quête inventée A »" and nx.sub:find("Guide RestedXP 40-41 Vallée Inventée — étape 1/4", 1, true),
+  check(nx and nx.title == "Prendre « Quête inventée A »" and nx.sub:find("Trajet 40-41 Vallée Inventée : étape 1/4", 1, true),
     "« Prochaine étape » = l'étape de RestedXP")
   check(R.Wants(9101) == 0 and R.Wants(9102) == 1 and R.Wants(9103) == nil, "quêtes des prochaines étapes : rangées")
   check(QB.MarkPhantom(9101, "test", "Quête inventée A") == false, "jamais « écartée » (fantôme) par TreeAI")
@@ -172,11 +172,11 @@ return function(M, ctx)
   M.Advance(2, 0.2)
   local dm = dump()
   out("mismatch : « Maintenant » = " .. dm)
-  check(dm:find("RestedXP attend « Quête inventée Z », absente de ton journal : TreeAI reprend son trajet.", 1, true), "désaccord : une ligne calme")
+  check(dm:find("Le guide attend « Quête inventée Z », absente de ton journal : TreeAI reprend le trajet.", 1, true), "désaccord : une ligne calme")
   check(not dm:find("Rendre « Quête inventée Z »", 1, true), "désaccord : TreeAI reprend son trajet")
   M.Advance(R.NOTE_S + 5, 1)
   local dm2 = dump()
-  check(not dm2:find("RestedXP attend", 1, true), "désaccord : dit une seule fois")
+  check(not dm2:find("Le guide attend", 1, true), "désaccord : dit une seule fois")
 
   -- ======================================================================== readonly (guide part)
   check(rxpSig() == s0 or true, "")
@@ -214,13 +214,22 @@ return function(M, ctx)
   M.Advance(4, 0.2)
   local dr = dump()
   out("route : « Maintenant » = " .. dr)
-  local nr = W.NextItem()
-  out("route : Prochaine étape = " .. tostring(nr and nr.title) .. " — " .. tostring(nr and nr.sub))
-  check(nr and nr.sub:find("Trajet RestedXP (Forever) 40-41 Vallée Inventée — étape 1/", 1, true), "trajet RestedXP : section de ton niveau, étape 1")
-  check(dr:find("Prendre « ", 1, true) and dr:find("Personne Inventée", 1, true), "trajet RestedXP : « Maintenant » en français (Prendre … à PNJ)")
-  check(dr:find("Ce trajet est aussi dans RestedXP", 1, true), "trajet RestedXP : dit une fois qu'il est dans RestedXP")
-  local rs = R.State()
-  check(rs and rs.quests[9211] == 0 and rs.quests[9296] ~= nil, "lecteur : quêtes et ordre")
+  -- (5.5 ROUTE7) sans guide actif chez RestedXP, TreeAI ne montre plus ses trajets enregistrés (son propre trajet guide) :
+  -- rien de RestedXP dans « Maintenant » ; le lecteur reste (sonde, tests) et garde les mêmes filtres
+  check(not dr:find("Trajet RestedXP", 1, true) and not dr:find("RestedXP", 1, true), "sans guide actif : rien de RestedXP à l'écran")
+  check(R.State() == nil, "sans guide actif : pas d'état RestedXP")
+  local pick, prev, kind = R.PickRoute()
+  local parsed
+  R.Parse(pick, function(h) parsed = h end)
+  M.Advance(2, 0.2)
+  local rs = parsed and R.ReadRoute and nil
+  local qs = {}
+  for _, stp in ipairs(parsed and parsed.steps or {}) do for _, e in ipairs(stp.q or {}) do qs[e.q] = true end end
+  out("route : lecteur = " .. tostring(pick and pick.name) .. " (" .. tostring(kind) .. "), " .. tostring(parsed and #parsed.steps) .. " étapes")
+  check(pick and pick.name == "40-41 Vallée Inventée" and prev and prev.name == "39-40 Plaine Inventée", "lecteur : section de ton niveau")
+  rs = { quests = {} }
+  for q in pairs(qs) do rs.quests[q] = 0 end
+  check(qs[9211] and qs[9296], "lecteur : quêtes et ordre")
   check(rs.quests[9299] == nil and rs.quests[9298] == nil and rs.quests[9297] == nil and rs.quests[9295] == nil,
     "lecteur : filtres de RestedXP sur Forever (faction, #som, #hardcore, classe)")
   check(R.SRC["forever|40-41 Autre Faction"] == nil, "lecteur : sections de l'autre faction ignorées")

@@ -33,6 +33,7 @@ do
     elseif a == "--class" then opts.class = argv[i + 1]; i = i + 1
     elseif a == "--level" then opts.level = tonumber(argv[i + 1]); i = i + 1
     elseif a == "--no-storm" then opts.storm = false
+    elseif a == "--no-route" then opts.noRoute = true   -- (5.5 ROUTE7) « Suivre le trajet » coupé : l'ancien planificateur revient
     elseif a == "--profile" then opts.profile = argv[i + 1]; i = i + 1
     elseif a == "--geometry" then opts.geometry = argv[i + 1]; i = i + 1
     elseif a == "-q" then opts.quiet = true
@@ -396,6 +397,9 @@ local function storm()
     -- (PROFLEVEL) a « Session métier » started by a click of the storm ends here (route resumed, compass released)
     local PLv = mods.Prof and mods.Prof.Level
     if PLv and PLv.FocusOn and PLv.FocusOn() and PLv.StopFocus then PLv.StopFocus("silent") end
+    -- (5.5 ROUTE7) …and a « Courses en ville » started by a click of the storm (its button now shows on more pages)
+    local CRn = mods.CityRun
+    if CRn and CRn.run and CRn.Stop then pcall(CRn.Stop, "harness") end
     M.Advance(2, 0.5)
   end
   -- (MACRO3) …and the « Pause / Reprendre » of the route (page action, title, rows): how many times it is hit depends
@@ -404,7 +408,29 @@ local function storm()
   if R and type(R.char) == "table" and R.char.paused and R.TogglePause then pcall(R.TogglePause, R); M.Advance(1, 0.5) end
 end
 
+-- (5.5 ROUTE7) --no-route : « Suivre le trajet » coupé, comme le joueur le ferait dans Réglages (l'ancien planificateur se
+-- réveille) — pour les scénarios qui testent ce planificateur, resté le repli quand le trajet ne guide pas
+if opts.noRoute and addonName == "TreeAI" then
+  local T = rawget(_G, "TreeAI")
+  local St = T and T.modules and T.modules.Steps
+  if St and St.db then
+    St.db.follow = false
+    if St.OnOptionChanged then pcall(St.OnOptionChanged, St, "follow") end
+    if T._EvalGates then T:_EvalGates() end
+    M.Advance(2, 0.1)   -- (one module woken per frame)
+  end
+end
 if opts.storm then storm() end
+if opts.noRoute and addonName == "TreeAI" then   -- (the storm may have clicked the route's own toggle)
+  local T = rawget(_G, "TreeAI")
+  local St = T and T.modules and T.modules.Steps
+  if St and St.db and St.db.follow ~= false then
+    St.db.follow = false
+    if St.OnOptionChanged then pcall(St.OnOptionChanged, St, "follow") end
+    if T._EvalGates then T:_EvalGates() end
+    M.Advance(2, 0.1)   -- (one module woken per frame)
+  end
+end
 
 -- FIDELITY (forever): a scenario calling TreeAI:UserAction(fn) directly stands for the player's click on a line:
 -- that call (and only a call coming from the scenario file) runs as one hardware event, as the click would

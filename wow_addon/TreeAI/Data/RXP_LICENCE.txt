@@ -1,0 +1,22 @@
+Données du trajet de TreeAI (Data/RouteH.lua, Data/RouteA.lua, Data/RouteTalents.lua)
+=====================================================================================
+
+Adapté de RestedXP Guides (RestedXP) — CC BY-NC-SA 4.0 — https://creativecommons.org/licenses/by-nc-sa/4.0/ — modifié : converti en données, étapes réécrites.
+
+Source : le paquet gratuit de l'addon « RestedXP Guides » (auteur : RestedXP), version v4.11.33, fichiers
+Guides/forever/*.lua, Guides/forever/dungeon/*.lua, Guides/Talents/classic-*.lua, DB/forever/db.lua,
+DB/forever/flightData.lua, locale/NPCnames.lua (noms français), lang/Guides-frFR/forever (titres de quêtes
+français). Aucun guide payant ou importé.
+
+Ce qui a été changé : les guides ont été convertis par tools/rxp_import.py en données structurées (sections,
+étapes typées, numéros de quêtes, PNJ, cartes, conditions de classe / race / niveau). Le texte des étapes n'est
+pas repris : TreeAI écrit ses propres phrases, en français, à partir de ces données. Les filtres de WoW: Forever
+ont été appliqués (saison, hardcore, phase, taux d'XP). Aucun code de RestedXP n'est repris : le moteur
+(Modules/Steps.lua) et le convertisseur sont écrits pour TreeAI.
+
+Licence de ces données : Creative Commons Attribution - Pas d'Utilisation Commerciale - Partage dans les Mêmes
+Conditions 4.0 International (CC BY-NC-SA 4.0), texte complet : https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+Ces fichiers de données restent sous cette licence : ils ne peuvent pas être vendus, et toute reprise doit citer
+RestedXP et garder la même licence.
+
+TreeAI n'est pas affilié à RestedXP, ni approuvé ou soutenu par RestedXP.

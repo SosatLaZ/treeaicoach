@@ -682,6 +682,12 @@ end
 -- Construit la liste triée des cibles. list = liste des quêtes (Quests.lastList) ; me = position.
 -- (ZONEFIX) la cible du trajet = l'arrêt 1 de la carte (Route, même objet) ; repli : l'ancien contrat ZonePlan
 local function routeTarget(me)
+  -- (5.5 ROUTE7) le trajet guidé d'abord : l'étape en cours (ou la plus proche du camp)
+  local St = T.Steps
+  if St and St.Target then
+    local t = try(St.Target)
+    if type(t) == "table" then return t end
+  end
   local Rt = T.Route
   if Rt and Rt.CompassTarget then return try(Rt.CompassTarget, Rt, me) end
   local Zp = T.ZonePlan
@@ -763,6 +769,7 @@ function M.Current() return M.targets[M.idx] end
 local function announce(t, why)
   if not t or not (t.label or t.title) or not (M.db and M.db.announce ~= false) then return end
   local where = t.dist and (" — " .. G.Dist(t.dist, M.db.units)) or (t.zone and (" — " .. t.zone) or "")
+  if where:find("?", 1, true) then where = "" end   -- (5.5) une zone / distance inconnue ne s'annonce pas
   M:Suggest("target", (why or "Boussole") .. " : " .. cut(t.label or t.title, 50) .. where, 1,
     { ttl = 20, cooldown = 5, sound = false })
 end
@@ -806,7 +813,7 @@ function M.Rebuild(reason)
     -- change que sur un clic, un objectif fini, ou un trajet qui revient (arrêt 1)
     local first = M.targets[1]
     local keepNear = found and not prev.plan and not prev.super and prev.kind ~= "custom" and not prev.corpse
-      and not (first and (first.plan or first.kind == "custom" or first.corpse))
+      and not (first and (first.plan or first.rxp or first.kind == "custom" or first.corpse))
     if found and (M.pinned or not auto or keepNear) and not progressed then
       M.idx = found
     elseif reason ~= "init" and (not found or progressed) then

@@ -440,17 +440,17 @@ local function guideMismatch(gd, st, lg)
   local grp, name = tostring(rg(gd, "group") or ""), tostring(rg(gd, "name") or "")
   local fac = faction()
   local other = (fac == "Horde" and (grp:find("Alliance") or grp:find("%(A%)"))) or (fac == "Alliance" and (grp:find("Horde") or grp:find("%(H%)")))
-  if other then return "fac", fmt("Le guide RestedXP est pour l'%s", fac == "Horde" and "Alliance" or "Horde") end
+  if other then return "fac", fmt("Le guide suivi est pour l'%s", fac == "Horde" and "Alliance" or "Horde") end
   local lo, hi = name:match("^0?(%d+)%-0?(%d+)")
   lo, hi = tonumber(lo), tonumber(hi)
   local lv = level()
-  if lo and hi and (lv > hi + 2 or lv < lo - 3) then return "lvl", fmt("Le guide RestedXP (%d-%d) ne colle pas à ton niveau (%d)", lo, hi, lv) end
+  if lo and hi and (lv > hi + 2 or lv < lo - 3) then return "lvl", fmt("Le guide suivi (%d-%d) ne colle pas à ton niveau (%d)", lo, hi, lv) end
   local q, k = st.q, st.kind
   if q and (k == "turnin" or k == "complete") and lg[q] == nil then
-    if turnedIn(q) then return "done:" .. q, fmt("RestedXP attend « %s », déjà rendue", cut(st.title, 30)) end
-    return "log:" .. q, fmt("RestedXP attend « %s », absente de ton journal", cut(st.title, 30))
+    if turnedIn(q) then return "done:" .. q, fmt("Le guide attend « %s », déjà rendue", cut(st.title, 30)) end
+    return "log:" .. q, fmt("Le guide attend « %s », absente de ton journal", cut(st.title, 30))
   end
-  if q and k == "accept" and lg[q] == nil and turnedIn(q) then return "done:" .. q, fmt("RestedXP propose « %s », déjà faite", cut(st.title, 30)) end
+  if q and k == "accept" and lg[q] == nil and turnedIn(q) then return "done:" .. q, fmt("Le guide propose « %s », déjà faite", cut(st.title, 30)) end
   return nil
 end
 local PRIMARY = { accept = 1, turnin = 1, complete = 1, fly = 2, hs = 2, home = 2, fp = 2, train = 2, trainer = 2, vendor = 2, collect = 2, xp = 2 }
@@ -511,8 +511,8 @@ local function readGuide(gd, lg)
     end
   end
   local mk, mt = guideMismatch(gd, st, lg)
-  if mk then st.mismatch, st.note = mk .. ":" .. n, mt .. " : TreeAI reprend son trajet." end
-  st.label = fmt("Guide RestedXP %s — étape %d/%d", cut(st.guideName ~= "" and st.guideName or "?", 40), n, count)
+  if mk then st.mismatch, st.note = mk .. ":" .. n, mt .. " : TreeAI reprend le trajet." end
+  st.label = fmt("Trajet %s : étape %d/%d", cut(st.guideName ~= "" and st.guideName or "?", 40), n, count)
   return st
 end
 local function readRoute(lg)
@@ -554,6 +554,7 @@ local function readRoute(lg)
   st.noteKey = "open:" .. h.name
   return st
 end
+R.ReadRoute = readRoute   -- (5.5) lecteur des trajets enregistrés : la sonde, les tests ; plus affiché
 --- l'état lu : { mode = "guide" | "route", label, index, count, kind, q, title, map, x, y, quests, mismatch, note } ou nil
 local memoAt = -10
 function R.State()
@@ -568,13 +569,9 @@ function R.State()
   local t0 = clock()
   local lg = log()
   local st
-  if guideActive() then st = readGuide(curGuide(), lg)
-  elseif wantFollow() then
-    st = readRoute(lg)
-    if not st and R.Addon() then
-      st = { mode = "none", note = "RestedXP est chargé sans guide actif : TreeAI garde son trajet.", noteKey = "noguide", quests = {}, tags = {} }
-    end
-  end
+  -- (5.5 ROUTE7) sans guide actif chez RestedXP : rien ici, le trajet de TreeAI (Modules/Steps.lua) guide ; ses trajets
+  -- enregistrés ne sont plus lus (R.PickRoute / readRoute restent pour la sonde et les tests du lecteur)
+  if guideActive() then st = readGuide(curGuide(), lg) end
   costed(t0)
   memo, memoSig, memoGen = st or false, sig, gen
   R.Arm()
@@ -694,10 +691,10 @@ function R.BuildLine(st)
   local arrow = R.ArrowInCharge()
   local can = t and (spf or not arrow)
   local tip = { st.label }
-  if dz then tip[#tip + 1] = "Prudence : " .. dz .. " — RestedXP ne le dit pas." end
-  if arrow and not spf then tip[#tip + 1] = "La flèche de RestedXP t'y mène."
+  if dz then tip[#tip + 1] = "Prudence : " .. dz .. "." end
+  if arrow and not spf then tip[#tip + 1] = "La flèche du guide t'y mène."
   elseif can then tip[#tip + 1] = "Un clic : " .. tostring(Ad and Ad.GoHow and Ad.GoHow() or "la boussole t'y mène") .. "." end
-  tip[#tip + 1] = "« Suivre RestedXP » se coupe dans Réglages > Autres addons."
+  tip[#tip + 1] = "Se coupe dans Réglages > Autres addons."
   return { id = "quest:rxp", text = latin(text), prio = 2, icon = st.kind == "turnin" and "Interface\\GossipFrame\\ActiveQuestIcon"
     or (st.kind == "accept" and "Interface\\GossipFrame\\AvailableQuestIcon" or "Interface\\Icons\\INV_Misc_Note_02"),
     btn = can and "Y aller" or nil, fn = can and function()
@@ -713,7 +710,7 @@ function R.NextItem()
   local t = target(st)
   local dt = t and distText(t)
   return { n = st.index, title = what, sub = latin(st.label .. (dt and (" · " .. dt) or "")), mark = st.kind == "turnin" and "turn" or nil,
-    onClick = l.fn, actionText = l.btn and "y aller" or "la flèche de RestedXP t'y mène" }
+    onClick = l.fn, actionText = l.btn and "y aller" or "la flèche du guide t'y mène" }
 end
 --- cible de la boussole TreeAI (quand la flèche de RestedXP n'est pas là)
 function R.Target()
@@ -722,7 +719,7 @@ function R.Target()
   if not t then return nil end
   local st = R.State()
   return { key = t.key, kind = st.kind == "turnin" and "turnin" or "objective", rxp = true, questID = st.q, title = t.title,
-    label = cut(t.title or "RestedXP", 60), mapID = t.mapID, x = t.x, y = t.y, src = "rxp" }
+    label = cut(t.title or "Trajet", 60), mapID = t.mapID, x = t.x, y = t.y, src = "rxp" }
 end
 --- la ligne « dite une fois » (désaccord, ou « ce trajet est aussi dans RestedXP ») : visible R.NOTE_S secondes
 R.said = {}
@@ -737,8 +734,8 @@ function R.NoteLine()
   if not at then at = t R.said[key] = t end
   if t - at > R.NOTE_S then return nil end
   return { id = "rxp:note", text = latin(st.note), prio = 1, icon = "Interface\\Icons\\INV_Misc_Book_09",
-    tip = { "RestedXP Guides et TreeAI ne sont pas d'accord ici : TreeAI le dit une fois et garde son propre trajet.",
-      "Réglages > Autres addons : « Suivre RestedXP »." } }
+    tip = { "Le guide suivi et ton journal ne sont pas d'accord ici : TreeAI le dit une fois et reprend le trajet.",
+      "Réglages > Autres addons." } }
 end
 
 -- ===================================================================== Shortest Path Forever : la destination de l'étape
@@ -783,7 +780,7 @@ function R.SendToSPF()
   S.key = key
   S.calls = S.calls + 1
   S.since = S.since or now()
-  local ok = spfCall(api, "Navigate", "TreeAI", t.mapID, t.x, t.y, cut(t.title or "RestedXP", 60))
+  local ok = spfCall(api, "Navigate", "TreeAI", t.mapID, t.x, t.y, cut(t.title or "Trajet", 60))
   if ok then S.ok, S.last, S.lastOk = S.ok + 1, { mapID = t.mapID, x = t.x, y = t.y }, true
   else S.fail, S.lastOk = S.fail + 1, false end
   local C = T.Compass

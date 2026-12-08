@@ -874,6 +874,14 @@ end
 -- Appliquée HORS COMBAT seulement (RunOutOfCombat) : attributs + Show/Hide d'un cadre sécurisé.
 function M.UpdateButton()
   local q = cfg("itemButton") and M.lastList and pickItem(M.lastList, curZone()) or nil
+  -- (5.5 ROUTE7) l'objet de l'étape du trajet passe devant (pierre de foyer, objet à utiliser sur place…), clic seulement
+  local St = T.Steps
+  local si = cfg("itemButton") and St and St.ItemWanted and select(2, pcall(St.ItemWanted)) or nil
+  if type(si) ~= "number" then si = nil end
+  if si then
+    local info = API.ItemInfo and { API.ItemInfo(si) } or {}
+    q = { title = "Trajet", item = { id = si, link = info[2], icon = info[10] } }
+  end
   local want = q and q.item and q.item.id or nil
   if btn and btn.itemID == want then
     if btn.count and q then btn.count:SetText((q.item.charges and q.item.charges > 1) and q.item.charges or "") end

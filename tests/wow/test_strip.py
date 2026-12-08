@@ -77,7 +77,7 @@ def test_syntax_no_globals():
 @pytest.mark.skipif(not LUA, reason="lua5.1 absent")
 @pytest.mark.parametrize("flavor", ["forever", "modern"])
 def test_strip_scenario(flavor):
-    r = subprocess.run([LUA, str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--geometry", "ready=1",
+    r = subprocess.run([LUA, str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--no-storm", "--geometry", "ready=1",
                         "--flavor", flavor, "--class", "HUNTER",
                         "--scenario", str(ROOT / "tests/wow/strip_scenario.lua"), str(ADDON)],
                        capture_output=True, text=True, timeout=300, cwd=ROOT)

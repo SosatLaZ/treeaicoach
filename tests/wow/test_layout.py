@@ -26,7 +26,7 @@ ALLOW = ["AcceptQuest", "CompleteQuest", "GetQuestReward", "GetQuestID", "GetQue
 @pytest.mark.skipif(not shutil.which("lua5.1"), reason="lua5.1 absent")
 @pytest.mark.parametrize("flavor", ["forever", "modern"])
 def test_layout_scenario(flavor: str) -> None:
-    cmd = ["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--geometry", "ready=1", "--profile", "sur",
+    cmd = ["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--no-storm", "--geometry", "ready=1", "--profile", "sur",
            "--flavor", flavor, "--class", "HUNTER", "--level", "29"]
     for a in ALLOW:
         cmd += ["--allow", a]

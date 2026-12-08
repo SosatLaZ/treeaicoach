@@ -7,7 +7,7 @@ return function(M, ctx)
   M.Advance(5, 0.5)
   local db = TreeAIDB
   check(T:ModuleProfile() == "sur", "still the default profile")
-  check(db.safeV == T.SAFE_V and T.SAFE_V == 6, "migrations 5 and 6 done once (safeV " .. tostring(db.safeV) .. ")")
+  check(db.safeV == T.SAFE_V and T.SAFE_V == 7, "migrations 5 and 6 done once (safeV " .. tostring(db.safeV) .. ")")
   check(T.modules.Hunter._active and T.modules.PathLearn._active, "Hunter and PathLearn switched on by the migration")
   check(T.modules.Hunter.db.ammoWarn == 400, "his own Hunter setting kept")
   check(not T.modules.Talents._active and db.modChoice.Talents == false, "Talents: he switched it off himself — stays off")

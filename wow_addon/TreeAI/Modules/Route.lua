@@ -889,7 +889,9 @@ function R.Graph()
   -- encore quelques images pendant que le nouveau est refait EN TRANCHES (une ligne du plus-court-chemin par image, hors
   -- combat) — avant : tout le graphe d'un coup à chaque arrivée (détour appris), ≈ 4 ms et plus avec beaucoup de vols
   local kHead = tostring(faction) .. "|" .. tconcat(known, ",") .. "|" .. tostring(opt("transports")) .. "|"
-  if hubCache and hubCache.g and hubCache.key:sub(1, #kHead) == kHead and T.NewTicker and not R.SYNC_GRAPH then
+  -- (5.5 ROUTE7) module endormi (le trajet guide) et appelé par un autre (Rejoindre) : graphe fait en tranches, nil d'ici là
+  local asleep = not R._active and not hubCache
+  if ((hubCache and hubCache.g and hubCache.key:sub(1, #kHead) == kHead) or asleep) and T.NewTicker and not R.SYNC_GRAPH then
     local job = R._hubJob
     if not (job and job.key == key) then
       if job and job.ticker then job.ticker:Cancel() end
@@ -912,9 +914,9 @@ function R.Graph()
             if P and P.StepsChanged then pcall(P.StepsChanged, P) end   -- les listes mémorisées relisent les temps
           end
         end
-      end, R)
+      end, asleep and T or R)
     end
-    return hubCache.g
+    return hubCache and hubCache.g or nil
   end
   install(R.BuildHubs(faction, known, o))
   return hubCache.g

@@ -123,7 +123,7 @@ def test_toc_order():
 @needs_lua
 @pytest.mark.parametrize("flavor", ["modern", "forever"])
 def test_scenario(flavor):
-    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--flavor", flavor, "--class", "HUNTER",
+    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--no-route", "--flavor", flavor, "--class", "HUNTER",
                         "--allow", "ShortestPathForever", "--scenario", "tests/wow/route_scenario.lua", str(ADDON)],
                        cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr

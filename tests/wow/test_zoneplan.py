@@ -25,7 +25,7 @@ from treeaicoach.wow.planner import data, routes  # noqa: E402
 @pytest.mark.skipif(not LUA, reason="lua5.1 not installed")
 @pytest.mark.parametrize("flavor", ["modern", "forever"])
 def test_zoneplan_scenario(flavor):
-    cmd = [LUA, str(HERE / "harness.lua"), "-q", "--flavor", flavor, "--class", "HUNTER"]
+    cmd = [LUA, str(HERE / "harness.lua"), "-q", "--no-route", "--flavor", flavor, "--class", "HUNTER"]
     for a in ALLOW:
         cmd += ["--allow", a]
     cmd += ["--scenario", str(HERE / "zoneplan_scenario.lua"), str(ADDON)]

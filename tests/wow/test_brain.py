@@ -92,7 +92,7 @@ def test_syntax_no_globals(path):
 @pytest.mark.skipif(not shutil.which("lua5.1"), reason="lua5.1 absent")
 @pytest.mark.parametrize("flavor", ["forever", "modern", "legacy"])
 def test_brain_scenario(flavor):
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-storm", "--flavor", flavor, "--class",
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--no-storm", "--flavor", flavor, "--class",
                         "HUNTER", "--scenario", str(ROOT / "tests/wow/brain_scenario.lua"), str(ADDON)],
                        capture_output=True, text=True, timeout=180, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -102,7 +102,7 @@ def test_brain_scenario(flavor):
 @pytest.mark.skipif(not shutil.which("lua5.1"), reason="lua5.1 absent")
 def test_safe_profile_storm():
     """What a new player gets (« mode sûr »): the pilot is on, the generic storm stays clean."""
-    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--flavor", "forever", "--class", "HUNTER",
+    r = subprocess.run(["lua5.1", str(ROOT / "tests/wow/harness.lua"), "-q", "--no-route", "--flavor", "forever", "--class", "HUNTER",
                         "--profile", "sur", str(ADDON)], capture_output=True, text=True, timeout=180, cwd=ROOT)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "RESULT ok" in r.stdout

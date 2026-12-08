@@ -20,7 +20,7 @@ needs_lua = pytest.mark.skipif(not LUA, reason="lua5.1 not installed")
 @pytest.mark.parametrize("flavor", ["modern", "forever", "legacy"])
 def test_route42_scenario(flavor, variant):
     env = dict(os.environ, R42_VARIANT=variant)
-    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--flavor", flavor, "--class", "HUNTER", "--level", "30",
+    r = subprocess.run([LUA, "tests/wow/harness.lua", "-q", "--no-route", "--flavor", flavor, "--class", "HUNTER", "--level", "30",
                         "--allow", "ShortestPathForever", "--scenario", "tests/wow/route42_scenario.lua", str(ADDON)],
                        cwd=ROOT, capture_output=True, text=True, timeout=300, env=env)
     out = r.stdout + r.stderr

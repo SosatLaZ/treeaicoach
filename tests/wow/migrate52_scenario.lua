@@ -8,7 +8,7 @@ return function(M, ctx)
   M.Advance(5, 0.5)
   local db = TreeAIDB
   check(T:ModuleProfile() == "sur", "still the default profile")
-  check(db.safeV == T.SAFE_V and T.SAFE_V == 6, "migration 6 done once (safeV " .. tostring(db.safeV) .. ")")
+  check(db.safeV == T.SAFE_V and T.SAFE_V == 7, "migration 6 done once (safeV " .. tostring(db.safeV) .. ")")
   check(not T.modules.Stats._active and T.modules.Stats.db.enabled == false, "Stats: he switched it off himself — stays off")
   for _, n in ipairs({ "Auction", "AHDesk", "PvPZones", "Annonces" }) do
     check(T.modules[n].db.enabled == true, n .. " switched on by the migration")

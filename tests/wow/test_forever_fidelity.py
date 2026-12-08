@@ -148,6 +148,11 @@ def _run(rid: str) -> tuple[int, str]:
     args = shlex.split(RUNS[rid])
     if "--profile" not in args:   # (5.1 CLEAN) recorded when the harness default was « tout »
         args = ["--profile", "tout", *args]
+    # (5.5 ROUTE7) these replays were recorded with TreeAI's own planner: « Suivre le trajet » off (the route itself runs on
+    # the Forever mock in test_route7.py)
+    if rid.split("-")[0] in ("menu", "uiredo", "safe", "lite", "planner", "route", "zoneplan", "zonefix", "pathdraw", "brain", "speed",
+                             "strip", "cohere", "pickfix", "stable", "layout", "look5", "route42"):
+        args = ["--no-route", *args]
     r = subprocess.run([LUA, str(HERE / "harness.lua"), "-q", "--flavor", "forever", *args, str(ADDON)],
                        cwd=ROOT, capture_output=True, text=True, timeout=900)
     return r.returncode, r.stdout + r.stderr

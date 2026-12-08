@@ -307,10 +307,18 @@ function M.HearthOrFly(left, node, bind)
   end
 end
 
+--- (5.5 ROUTE7) le rappel du trajet (« vol vers … », « apprends tes sorts ici ») fondu dans la ligne du guichet
+function M.RouteNote(kind, text)
+  local St = T.Steps
+  local note = St and St.ServiceNote and try(St.ServiceNote, kind)
+  if type(note) ~= "string" then return text end
+  return text and (text .. " · " .. note) or note
+end
 function M.UpdateTaxi()
   if not opt("taxi") then return end
   local bind = try(g("GetBindLocation"))
   local text, prio = M.HearthOrFly(M.HearthLeft(), M.MatchBind(M.TaxiNodes(), bind), bind)
+  text = M.RouteNote("taxi", text)
   if text then
     M:Suggest("taxi", text, prio, { ttl = 0, tab = "now", sound = false, onClick = dismiss("taxi"),
       tooltip = { "Pierre de foyer ou vol", "Tu choisis ta destination sur la carte du maître de vol", "Clic : ranger" } })
@@ -417,6 +425,7 @@ function M.UpdateTrainer()
   local avail, nextLevel, nextCost = M.ReadTrainer()
   if not avail then M:Clear("trainer") return end
   local text, prio = M.TrainerPlan(avail, num(try(g("GetMoney"))), nextLevel)
+  text = M.RouteNote("trainer", text)
   if M.char then
     M.char.trainPending = false
     if #avail > 0 then

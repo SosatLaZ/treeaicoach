@@ -2666,6 +2666,29 @@ function CLICK_SRC.quest()
   return tconcat(lines, "\n"), tconcat(info, " + ")
 end
 
+-- (5.5 ROUTE7) « TAI Cible étape » : les PNJ / monstres de l'étape du trajet (« /targetexact », le plus utile en dernier)
+-- et son objet ; réécrit hors combat à chaque nouvelle étape (T.Steps.OnStep puis UpdateClickButtons)
+function CLICK_SRC.step()
+  local St = T.Steps
+  local ok, names = false, nil
+  if St and type(St.Targets) == "function" then ok, names = pcall(St.Targets) end
+  local lines, info, len = {}, {}, 0
+  for _, n in ipairs(ok and type(names) == "table" and names or {}) do
+    n = cleanName(n)
+    if n then
+      local l = "/targetexact " .. n
+      if len + #l + 1 > 230 then break end
+      lines[#lines + 1], info[#info + 1], len = l, n, len + #l + 1
+    end
+  end
+  local okI, item = false, nil
+  if St and type(St.ItemWanted) == "function" then okI, item = pcall(St.ItemWanted) end
+  item = okI and tonumber(item) or nil
+  if item then lines[#lines + 1] = "/use item:" .. item info[#info + 1] = "objet " .. item end
+  if #lines == 0 then return nil, "rien à cibler à cette étape" end
+  return tconcat(lines, "\n"), tconcat(info, " + ")
+end
+
 local function clickButton(key)
   local b = clickBtns[key]
   if b or inCombat() or type(_G.CreateFrame) ~= "function" then return b end
@@ -2805,7 +2828,7 @@ local CMD_FR = { ["/startattack"] = "attaque auto", ["/stopattack"] = "arrête l
   ["/clearfocus"] = "oublie la focalisation" }
 local CMD_PREFIX = { ["/equip"] = "équipe ", ["/cancelaura"] = "retire ", ["/petautocaston"] = "active (automatique) ",
   ["/petautocastoff"] = "coupe (automatique) " }
-local CLICK_FR = { rare = "cible le rare repéré par TreeAI", zoneRares = "essaie de cibler les rares connus de la zone (un appui, un essai)",
+local CLICK_FR = { step = "cible le PNJ ou le monstre de l'étape du trajet", rare = "cible le rare repéré par TreeAI", zoneRares = "essaie de cibler les rares connus de la zone (un appui, un essai)",
   quest = "cible le monstre de l'objectif et utilise l'objet de quête" }
 local SLOT_FR = { ["13"] = "bijou 1", ["14"] = "bijou 2", ["16"] = "arme (main droite)", ["17"] = "arme (main gauche)" }
 

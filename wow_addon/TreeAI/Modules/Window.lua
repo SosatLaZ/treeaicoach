@@ -1069,11 +1069,11 @@ W.PARENT = { journal = "quests", brain = "quests", quests = "trip", route = "tri
   gear = "perso", bags = "perso", prof = "perso", hunter = "perso", coach = "settings",
   pet = "hunter", talents = "hunter", macros = "settings", keys = "settings", spellkeys = "settings",
   display = "settings", profile = "settings", modules = "settings", addons = "settings", options = "settings",
-  tools = "settings", navlog = "settings", tab = "settings" }
+  tools = "settings", navlog = "settings", tab = "settings", about = "settings" }
 -- sous-pages de la page mère (dans cet ordre) ; la mère ouvre la dernière choisie. Onglets en haut de page, sauf
 -- W.SIDE : sous-liste à gauche façon Leatrix Plus (Réglages)
 W.SUBS = { hunter = { "pet", "talents" }, trip = W.TABS.trip, perso = W.TABS.perso,
-  settings = { "display", "profile", "addons", "keys", "macros", "spellkeys", "coach", "modules", "options", "tools" } }
+  settings = { "display", "profile", "addons", "keys", "macros", "spellkeys", "coach", "modules", "options", "tools", "about" } }
 -- (5.3 LOOK7) Réglages rangés par thème : un petit titre gris avant le premier réglage de chaque thème
 W.SIDE_CAPS = { display = "Écran", addons = "Autres addons", keys = "Touches et macros", coach = "Avancé" }
 W.SIDE = { settings = true }
@@ -2954,6 +2954,14 @@ W.AddPage({ id = "pet", label = "Familier", icon = ICON .. "Ability_Hunter_Beast
   end })
 W.AddPage({ id = "talents", label = "Talents", icon = ICON .. "Ability_Marksmanship", title = "Talents",
   desc = "Où mettre tes points", render = function(Ly)
+    -- (5.5 ROUTE7) l'ordre des talents du trajet, par niveau : le prochain point (jamais appris à ta place)
+    local St = T.Steps
+    local okT, tal = false, nil
+    if St and St.NextTalent then okT, tal = pcall(St.NextTalent) end
+    if okT and type(tal) == "string" then
+      Ly.row({ id = "talents:route", text = tal, kind = "info", icon = ICON .. "Ability_Marksmanship",
+        tooltip = { "Ordre des talents du trajet, par niveau.", "TreeAI ne l'apprend jamais à ta place : panneau des talents (N)." } })
+    end
     W.RenderTab(Ly, "talents", modOff("Talents") and "Le conseiller de talents est coupé (fonction bêta) : « Allumer Talents », en bas à droite."
       or "Rien à dépenser : ton prochain point de talent viendra au prochain niveau.")
   end,
@@ -3377,6 +3385,13 @@ W.AddPage({ id = "profile", label = "Profil", side = "Profil : Simple / Complet"
   end })
 
 -- Outils : le lanceur de la pastille, en cartes (icône + titre + description), groupé
+-- (5.5 ROUTE7) Réglages › À propos : la version, et la seule mention des données reprises (licence CC BY-NC-SA 4.0)
+W.AddPage({ id = "about", label = "À propos", icon = ICON .. "INV_Misc_Book_09", title = "À propos", desc = "Version, crédits",
+  render = function(Ly)
+    Ly.text("TreeAI Coach " .. tostring(T.version or ""), "M", "text")
+    Ly.text("Données du trajet adaptées de RestedXP Guides (RestedXP), licence CC BY-NC-SA 4.0, modifiées : converties en données, "
+      .. "étapes réécrites. TreeAI n'est pas affilié à RestedXP. Détails : Data/RXP_LICENCE.txt.", "S", "muted")
+  end })
 W.AddPage({ id = "tools", label = "Outils", icon = TAB_ICON.tools, title = "Outils", desc = "Recherche, macros, boussole, cadres, erreurs",
   gapAfter = false,
   render = function(Ly)

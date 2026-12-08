@@ -277,8 +277,11 @@ function S.State()
   local list, act = S.Modes(), activeId()
   local guide = S.GuideOn()
   local out = {}
+  -- (5.5 ROUTE7) le trajet guide : plus de modes de quêtes de l'ancien planificateur (Rendre / Prendre / Suivant / Zone)
+  local St = T.Steps
+  local route = type(St) == "table" and St.On and try(St.On)
   for _, d in ipairs(DEFS) do
-    if not d.hidden and (not d.optional or S.HasProf()) then
+    if not d.hidden and (not d.optional or S.HasProf()) and not (route and d.group == "quetes") then
       local st = { id = d.id, group = d.group, label = d.label, short = d.short, extra = d.extra, icon = d.icon, title = d.title, tip = d.tip, bind = d.bind }
       local m = S.ModeFor(d.id, list)
       if m then
